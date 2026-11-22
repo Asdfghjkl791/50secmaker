@@ -89,11 +89,14 @@ class Rule:
 RULES = [
     Rule("P5", "BTC Plain D5", "BTC", 5, 3, "tw_d", 5, 30, 90, cap=40, live=True),
     Rule("LS5", "BTC D5-TR-LS", "BTC", 5, 3, "tw_d", 10, 10, 30, hi_incl=False, R=True, cap=30, live=True),
-    Rule("H1C", "BTC H1-LS-C", "BTC", 60, 2, "bn_d", 10, 10, 30, hi_incl=False, R=True, conf="first", cap=10, live=True),
+    # Nov 22: the hourly markets now settle on the Chainlink 60s TWAP (like 5m/15m/4h), so every 1h rule uses the TWAP fair now
+    # (tw_d / tw_l instead of the Binance-candle bn_d / bn_l). EH1 and H1C earned their live money on the old Binance-settled
+    # markets, so they are back on paper until they prove themselves on the new ones (/live EH1 on to put one back).
+    Rule("H1C", "BTC H1-LS-C", "BTC", 60, 2, "tw_d", 10, 10, 30, hi_incl=False, R=True, conf="first", cap=10),
     Rule("LC5", "ETH D5-LC 30-95", "ETH", 5, 2, "tw_d", 5, 30, 95, R=True, lc=True, cap=15, live=True),
     Rule("G10C", "ETH D-15LS-G10C", "ETH", 15, 2, "tw_d", 10, 10, 35, hi_incl=False, left_max=600, conf="filter", cap=15, live=True),
     Rule("E15", "ETH D-15E", "ETH", 15, 2, "tw_d", 5, 15, 95, R=True, left_min=743, left_max=840, cap=5, live=True),
-    Rule("EH1", "ETH H1-LS", "ETH", 60, 2, "bn_d", 10, 10, 30, hi_incl=False, R=True, cap=5, live=True),
+    Rule("EH1", "ETH H1-LS", "ETH", 60, 2, "tw_d", 10, 10, 30, hi_incl=False, R=True, cap=5),
     Rule("TROL", "BTC D-15TROL", "BTC", 15, 3, "tw_o", 5, 15, 95, R=True, trol=True, cap=40),
     Rule("L15", "BTC D-15L", "BTC", 15, 3, "tw_o", 8, 20, 90, left_max=600, cap=15),
     Rule("H4", "BTC H4-LS", "BTC", 240, 2, "tw_d", 10, 10, 30, hi_incl=False, R=True, cap=15),
@@ -133,14 +136,14 @@ RULES = [
     Rule("EBC15", "ETH D15-BC own-vol", "ETH", 15, 2, "bn_o", 5, 30, 90, bc=1.0, early=True, cap=10),
     # Nov 17 (paper): the LS5H long-shot recipe on 1h and 4h markets - fair (Deribit vol) >= 10c above, 20-40c, limit +10c.
     # 1h settles on the Binance candle -> Binance fair; 4h settles on the Chainlink TWAP -> TWAP fair. Will fire rarely.
-    Rule("LS1HB", "BTC 1h LS high-win", "BTC", 60, 2, "bn_d", 10, 20, 40, early=True, cap=10),
-    Rule("LS1HE", "ETH 1h LS high-win", "ETH", 60, 2, "bn_d", 10, 20, 40, early=True, cap=10),
+    Rule("LS1HB", "BTC 1h LS high-win", "BTC", 60, 2, "tw_d", 10, 20, 40, early=True, cap=10),
+    Rule("LS1HE", "ETH 1h LS high-win", "ETH", 60, 2, "tw_d", 10, 20, 40, early=True, cap=10),
     Rule("LS4HB", "BTC 4h LS high-win", "BTC", 240, 2, "tw_d", 10, 20, 40, early=True, cap=10),
     Rule("LS4HE", "ETH 4h LS high-win", "ETH", 240, 2, "tw_d", 10, 20, 40, early=True, cap=10),
     # Nov 17 (paper): own-volatility long shots for 1h and 4h, using our volatility over the market's own length
     # (last 1 hour for 1h markets, last 4 hours for 4h) instead of Deribit's - the version that adapts to wild vs calm markets.
-    Rule("LV1HB", "BTC 1h LS long-vol", "BTC", 60, 2, "bn_l", 5, 10, 40, early=True, cap=10),
-    Rule("LV1HE", "ETH 1h LS long-vol", "ETH", 60, 2, "bn_l", 5, 10, 40, early=True, cap=10),
+    Rule("LV1HB", "BTC 1h LS long-vol", "BTC", 60, 2, "tw_l", 5, 10, 40, early=True, cap=10),
+    Rule("LV1HE", "ETH 1h LS long-vol", "ETH", 60, 2, "tw_l", 5, 10, 40, early=True, cap=10),
     Rule("LV4HB", "BTC 4h LS long-vol", "BTC", 240, 2, "tw_l", 5, 10, 40, early=True, cap=10),
     Rule("LV4HE", "ETH 4h LS long-vol", "ETH", 240, 2, "tw_l", 5, 10, 40, early=True, cap=10),
     # ── Nov 19 (paper): the rules found on Nov 18. Numbers are from the data they were FOUND on, so expect less on paper. ──
@@ -182,7 +185,7 @@ RULES = [
     #   ETH 15m: 116 tr, 19 wins (16%), +$13 at $1, -$250 at $100: weak, watch only.
     # Found and checked on the same 7 days, so the fair test starts when this goes live. Only ~45% of BTC signals can be filled.
     Rule("XC5", "BTC 5m deep LS cross-coin", "BTC", 5, 2, None, 0, 3, 15, lc_min=0.3, xask_min=25, cheap_age=30, cap=3, early=True),
-    Rule("XC15E", "ETH 15m deep LS cross-coin", "ETH", 15, 2, None, 0, 3, 15, lc_min=0.3, xask_min=25, cheap_age=30, cap=3, early=True),
+    # (XC15E removed Nov 22: 2 wins in 39 paper trades, 5% against 16% in research.)
     # R15: ETH 15m early reversal. In the first 3 minutes buy the side the jump went AGAINST when it is 20-60c, its ask fell >= 3c
     #      in the last 30-90s and the Binance fair (our vol) still puts it >= 5c above the ask. Low win rate, big payoff.
     #      Tracker Oct 3-Nov 5: 915 tr 35% won +$9,880 at $100 · recorder Nov 13-18 (never searched): 77 tr 51% won, +$29.91 at $1.
@@ -192,7 +195,7 @@ RULES = [
          dip=(30, 90, 3), early=True),
     # The 1h / 4h rules below were found on Aug-Oct tracker data and were FLAT on the recorder's Nov 13-17 (few trades): watch only.
     # L1H: BTC 1h, minutes 30-50, the side that is ahead, long-vol fair >= 5c above now and at the previous look 45-150s ago.
-    Rule("L1H", "BTC 1h leader underpriced", "BTC", 60, 2, "bn_l", 5, 20, 80, fmin=50, left_min=600, left_max=1800,
+    Rule("L1H", "BTC 1h leader underpriced", "BTC", 60, 2, "tw_l", 5, 20, 80, fmin=50, left_min=600, left_max=1800,
          persist=(45, 150), early=True),
     # D4H: BTC 4h favourite dip. Leader at 75-95c, its ask fell >= 3c over the last 6-12 min, long-vol fair still >= 3c above.
     Rule("D4H", "BTC 4h favourite dip", "BTC", 240, 2, "tw_l", 3, 75, 95, fmin=50, dip=(360, 720, 3), early=True),
@@ -621,10 +624,8 @@ def window(tf, now):
 def slug(asset, tf, o):
     if tf == 240:
         return f"{asset.lower()}-updown-4h-{o}"
-    if tf == 60:
-        d = datetime.fromtimestamp(o, tz=ET)
-        h12 = d.strftime("%I").lstrip("0") or "12"
-        return f"{FULL[asset]}-up-or-down-{d.strftime('%B').lower()}-{d.day}-{d.year}-{h12}{d.strftime('%p').lower()}-et"
+    if tf == 60:                                    # Nov 17 7pm: Polymarket moved the hourlies to the same style as the others
+        return f"{asset.lower()}-updown-1h-{o}"     # (and they now settle on the Chainlink 60s TWAP, not the Binance candle)
     return f"{asset.lower()}-updown-{tf}m-{o}"
 
 
@@ -2498,6 +2499,13 @@ def main():
         JH.setdefault((x["asset"], x["trig"]), deque(maxlen=5000)).append((x["t0"], 1 if x["bps"] > 0 else -1))   # jump memory survives a restart
     for x in dbq("SELECT asset, tf, o, side FROM trades WHERE mode='LIVE' AND cost > 0 AND outcome IS NULL AND t0 > ? ORDER BY t0", (time.time() - 5 * 3600,)):
         LIVE_SIDE.setdefault((x["asset"], x["tf"], x["o"]), x["side"])                   # open live positions survive a restart too
+    if kv_get("h1_paper_nov22") is None:            # one time: EH1 / H1C off the live list (they now trade the new hourlies on paper)
+        v = kv_get("live_rules")
+        if v is not None:
+            kv_set("live_rules", ",".join(sorted(set(v.split(",")) - {"", "EH1", "H1C"})))
+        kv_set("h1_paper_nov22", "1")
+        _kvc.pop("live_rules", None)
+        log.info("EH1 and H1C moved to paper for the new hourly markets")
     if LIVE_START and kv_get("live_on") is None:
         kv_set("live_on", "1")
     workers = [market_worker, open_worker, pm_worker, chainlink_worker, twap_feed_worker, deribit_worker, settler, balance_worker,
