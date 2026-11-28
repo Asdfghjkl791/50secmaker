@@ -201,6 +201,11 @@ RULES = [
     Rule("D4H", "BTC 4h favourite dip", "BTC", 240, 2, "tw_l", 3, 75, 95, fmin=50, dip=(360, 720, 3), early=True),
     # F4H: ETH 4h steady favourite. Leader at 75-95c, ask moved < 3c over the last 6-12 min, long-vol fair >= 8c above.
     Rule("F4H", "ETH 4h steady favourite", "ETH", 240, 2, "tw_l", 8, 75, 95, fmin=50, flat=(360, 720, 3), early=True),
+    # Nov 28 (paper): S1 on the 4h markets. Buy the side that is far ahead: ask 85-97c, own-vol fair >= 98, 24-96 min left,
+    # first signal per market. Recorder Nov 13-28 (cautious): 87 tr, 0 lost, +$3.14 at $1, +$294 at $100, up 16 of 16 days.
+    # Aug 19-Oct 18 history (5 coins, same idea measured as a 2.5x lead): 244 tr, 0 lost. Pays ~3c per $1; a loss costs ~30 wins.
+    Rule("S4B", "BTC 4h S1 far ahead", "BTC", 240, 2, "tw_o", 1, 85, 97, fmin=97.99, left_min=1440, left_max=5760, early=True, cap=2),
+    Rule("S4E", "ETH 4h S1 far ahead", "ETH", 240, 2, "tw_o", 1, 85, 97, fmin=97.99, left_min=1440, left_max=5760, early=True, cap=2),
 ]
 RULE = {r.code: r for r in RULES}
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in ASSETS}
