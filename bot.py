@@ -2205,6 +2205,84 @@ def export():
         tg_doc(name, gzip.compress(buf.getvalue().encode()), f"{len(rs)} rows")
 
 
+def daily_export(days=45):
+    """Research only (no trading): price history, outcomes and 5m Binance candles for the DAILY BTC/ETH/SOL/XRP Up/Down
+    markets (noon ET to noon ET) of the last `days` days. Sent as three CSV files. /dailyexport [days]"""
+    try:
+        days = max(1, min(int(days), 120))
+        now = time.time()
+        noon = datetime.fromtimestamp(now, tz=ET).replace(hour=12, minute=0, second=0, microsecond=0)
+        coins = {"BTC": "bitcoin", "ETH": "ethereum", "SOL": "solana", "XRP": "xrp"}
+        mk_rows, px_rows, miss = [], [], 0
+        for d in range(0, days + 1):
+            op = noon - timedelta(days=d)                      # the market opens at noon ET and closes at noon ET the next day
+            o = int(op.timestamp())
+            cl_dt = op + timedelta(days=1)
+            if o > now:
+                continue
+            for a, long_name in coins.items():
+                mk, used = {}, ""
+                for sl in (f"{a.lower()}-updown-1d-{o}",
+                           f"{long_name}-up-or-down-on-{cl_dt.strftime('%B').lower()}-{cl_dt.day}",
+                           f"{long_name}-up-or-down-on-{cl_dt.strftime('%B').lower()}-{cl_dt.day}-{cl_dt.year}"):
+                    try:
+                        ev = _gamma_event(sl)
+                        m_ = (ev.get("markets") or [{}])[0]
+                        if len(json.loads(m_.get("clobTokenIds") or "[]")) == 2:
+                            mk, used = m_, sl
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(0.15)
+                if not mk:
+                    miss += 1
+                    continue
+                toks = json.loads(mk.get("clobTokenIds") or "[]")
+                try:
+                    op_ = [float(x) for x in json.loads(mk.get("outcomePrices") or "[]")]
+                except Exception:
+                    op_ = []
+                oc = ("UP" if op_[0] > op_[1] else "DOWN") if len(op_) == 2 and max(op_) >= 0.99 else ""
+                mk_rows.append({"asset": a, "open_ts": o, "close_ts": int(cl_dt.timestamp()), "slug": used, "outcome": oc,
+                                "volume": mk.get("volumeNum") or mk.get("volume") or "", "question": mk.get("question") or ""})
+                for side, tok in (("UP", toks[0]), ("DOWN", toks[1])):
+                    try:
+                        h = requests.get(f"{CLOB_BASE}/prices-history", params={"market": str(tok), "startTs": o - 3600,
+                                         "endTs": int(cl_dt.timestamp()) + 600, "fidelity": 5}, timeout=20).json().get("history") or []
+                    except Exception:
+                        h = []
+                    for pt in h:
+                        px_rows.append({"asset": a, "open_ts": o, "side": side, "t": int(pt.get("t", 0)), "price": round(float(pt.get("p", 0)) * 100, 2)})
+                    time.sleep(0.15)
+        kl_rows = []
+        for a, sym in (("BTC", "BTCUSDT"), ("ETH", "ETHUSDT"), ("SOL", "SOLUSDT"), ("XRP", "XRPUSDT")):
+            t = int((now - (days + 3) * 86400) * 1000)
+            while t < now * 1000:
+                try:
+                    j = requests.get(KLINES, params={"symbol": sym, "interval": "5m", "startTime": t, "limit": 1000}, timeout=15).json()
+                except Exception:
+                    j = []
+                if not isinstance(j, list) or not j:
+                    break
+                for r in j:
+                    kl_rows.append({"asset": a, "t": int(r[0]) // 1000, "open": r[1], "high": r[2], "low": r[3], "close": r[4], "volume": r[5]})
+                t = int(j[-1][0]) + 300000
+                time.sleep(0.2)
+        sent = 0
+        for name, rs in (("daily_mkts.csv.gz", mk_rows), ("daily_prices.csv.gz", px_rows), ("daily_klines5m.csv.gz", kl_rows)):
+            if not rs:
+                continue
+            buf = io.StringIO()
+            w = csv.DictWriter(buf, fieldnames=list(rs[0].keys()))
+            w.writeheader()
+            w.writerows(rs)
+            tg_doc(name, gzip.compress(buf.getvalue().encode()), f"{len(rs)} rows")
+            sent += 1
+        tg(f"daily export: {len(mk_rows)} markets found, {miss} not found, {len(px_rows)} price points, {len(kl_rows)} candles, {sent} files sent")
+    except Exception as e:
+        tg(f"daily export failed: {e}")
+
+
 HELP = """COMBO bot commands
 /status — live on/off, cash, open trades, feeds, follow-through meter, road conditions
 /quiethours 18-21 — 5-minute rules trade on paper only in those Toronto hours (off to cancel)
@@ -2222,6 +2300,7 @@ HELP = """COMBO bot commands
 /copiers — wallets buying right after us
 /export — CSV of every trade + copier log + jumps + follow-through log
 /recexport — research recorder, new rows since last time (/recexport all = everything)
+/dailyexport [days] — research: price history of the daily BTC/ETH/SOL/XRP markets (default 45 days). No trading.
 /summary — the table for the last 30 min now · /summary 20 — every 20 min
 /quiet off|on — per-trade messages on/off (off by default)
 (cash alerts come by themselves: at $50, $100, $200, $500, $1000… and if cash drops 25% in a day)"""
@@ -2359,6 +2438,9 @@ def handle(text):
         tg(copiers_text())
     elif cmd == "/oldearly2":
         threading.Thread(target=old_early2_export, daemon=True).start()
+    elif cmd == "/dailyexport":
+        tg("daily export started, it takes a few minutes…")
+        threading.Thread(target=daily_export, args=((args[0] if args and args[0].isdigit() else 45),), daemon=True).start()
     elif cmd == "/recexport":
         rec_export(bool(args and args[0].lower() == "all"))
     elif cmd == "/export":
