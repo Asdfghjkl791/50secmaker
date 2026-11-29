@@ -244,6 +244,22 @@ RULES = [
     # +$698 at $100. A two-fair version on Oct 29-Nov 12 made +$15 at $1 over 130 tr, but two fairs alone lost on Nov 13-28.
     # A candidate only - far too few trades to trust yet.
     Rule("U15B", "BTC 15m underpriced, all four fairs", "BTC", 15, 2, "tw_d", 10, 10, 45, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=120, left_max=600, early=True, cap=5),
+    # Nov 29 (paper): the A rules the other way round - the jump went AGAINST the leader, and all four fairs still put the
+    # leader at >= 99. No losses in either period (BTC 15m: 41 tr Oct 29-Nov 12 with two fairs, 64 tr Nov 13-28; BTC 5m: 20 and
+    # 43; ETH 15m 21; ETH 5m 27). At >= 98 it lost one trade in each period, so 99 is the floor. Mostly the same markets as the
+    # A rules (only about $3 a day at $100 comes from markets the A rules did not trade).
+    Rule("AD15B", "BTC 15m leader after a dip, all four", "BTC", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("AD15E", "ETH 15m leader after a dip, all four", "ETH", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("AD5B", "BTC 5m leader after a dip, all four", "BTC", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
+    Rule("AD5E", "ETH 5m leader after a dip, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
+    # Nov 29 (paper): underpriced leader on 5m. All four fairs put the leader at >= 98 AND the ask is at least 3c below every one
+    # of them (so we pay about 95c, not 98c). BTC: 47 tr 0 lost on Oct 29-Nov 12 (two fairs), 39 tr 0 lost on Nov 13-28, about
+    # $11 a day at $100 in both. ETH 5m: 23 tr 0 lost (Nov 13-28 only). Fragile: a 2c gap lost 2 trades and fairs >= 97 lost too,
+    # so keep 98 and 3c exactly. About 60% of these markets are also traded by the A / AD rules.
+    Rule("G5B", "BTC 5m underpriced leader", "BTC", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=270, early=True, cap=2),
+    Rule("G5BD", "BTC 5m underpriced leader after a dip", "BTC", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=270, early=True, cap=2),
+    Rule("G5E", "ETH 5m underpriced leader", "ETH", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=270, early=True, cap=2),
+    Rule("G5ED", "ETH 5m underpriced leader after a dip", "ETH", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=270, early=True, cap=2),
 ]
 RULE = {r.code: r for r in RULES}
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
