@@ -73,7 +73,7 @@ class Rule:
     def __init__(self, code, name, asset, tf, trig, fair, gap, lo, hi, hi_incl=True, R=False, left_max=None, left_min=None,
                  conf=None, trol=False, lc=False, cap=10, live=False, bc=None, early=False, fair2=None, gap2=None, follow=None,
                  lc_min=None, opp_max=None, same_min=None, same_max=None, first_age=None, bps_min=None,
-                 fade=False, fmin=None, fmax=None, fmin2=None, fall=None, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None):
+                 fade=False, fmin=None, fmax=None, fmin2=None, fall=None, fall_gap=False, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None):
         # Nov 19 additions (all optional, None/False = not used, so the older rules behave exactly as before):
         #   fair=None      no fair-price test at all · fair="ad" = whichever TWAP fair (Deribit vol / our vol) scored better lately
         #   lc_min         other exchanges must move >= this many bp our way in the 0.5s after the jump (no R check)
@@ -227,10 +227,23 @@ RULES = [
     #   A5B  BTC 5m  all four >= 99, 1-4 min left, ask 85-97:   32 tr 0 lost +$59   (at >= 98 it lost 2 - less steady)
     #   A5E  ETH 5m  same:                                      19 tr 0 lost +$48
     # Not checked on older data (the old recorder did not store the Binance fairs).
-    Rule("A15B", "BTC 15m S1 all four fairs", "BTC", 15, 2, "tw_d", 1, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
-    Rule("A15E", "ETH 15m S1 all four fairs", "ETH", 15, 2, "tw_d", 1, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("A15B", "BTC 15m S1 all four fairs", "BTC", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("A15E", "ETH 15m S1 all four fairs", "ETH", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
     Rule("A5B", "BTC 5m S1 all four fairs", "BTC", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
     Rule("A5E", "ETH 5m S1 all four fairs", "ETH", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
+    # Nov 29 (paper): all-four-fairs on the 1-hour and 4-hour markets too (recorder, cautious pricing, $100):
+    #   A1B BTC 1h all four >= 97, 6-45 min left, ask 85-98: 60 tr 0 lost +$110 in 12 days · A1E ETH: 50 tr 0 lost +$80
+    #   A4B BTC 4h all four >= 95, 24-96 min left, ask 85-98: 39 tr 0 lost +$70 in 16 days · A4E ETH: 42 tr 0 lost +$72
+    # Also no losses at the next stricter setting (1h >= 98, 4h >= 97). A4B / A4E take mostly the same trades as S4B / S4E.
+    Rule("A1B", "BTC 1h S1 all four fairs", "BTC", 60, 2, "tw_d", 0, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), left_min=360, left_max=2700, early=True, cap=2),
+    Rule("A1E", "ETH 1h S1 all four fairs", "ETH", 60, 2, "tw_d", 0, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), left_min=360, left_max=2700, early=True, cap=2),
+    Rule("A4B", "BTC 4h S1 all four fairs", "BTC", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
+    Rule("A4E", "ETH 4h S1 all four fairs", "ETH", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
+    # Nov 29 (paper): the same "all four fairs agree" idea on the cheap side. BTC 15m, 2-10 min left, our side asks 10-45c and
+    # ALL four fairs say it is worth at least 10c more. Few trades (about 1 a day): Nov 13-28 19 tr, 53% won, +$7.64 at $1,
+    # +$698 at $100. A two-fair version on Oct 29-Nov 12 made +$15 at $1 over 130 tr, but two fairs alone lost on Nov 13-28.
+    # A candidate only - far too few trades to trust yet.
+    Rule("U15B", "BTC 15m underpriced, all four fairs", "BTC", 15, 2, "tw_d", 10, 10, 45, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=120, left_max=600, early=True, cap=5),
 ]
 RULE = {r.code: r for r in RULES}
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
@@ -1379,7 +1392,8 @@ def eval_market(a, tf, o, m, up, t0, feed, bps, fu, m10, m2, rules, delay):
                     continue
             if r.fall:                                 # Nov 29: every fair listed must also be above fmin for the side we buy
                 fo = [fu.get(k2) for k2 in r.fall]
-                if any(x is None or not (x if rup else 100 - x) > r.fmin for x in fo):
+                fo = [None if x is None else (x if rup else 100 - x) for x in fo]
+                if any(x is None for x in fo) or (r.fmin is not None and any(not x > r.fmin for x in fo)) or (r.fall_gap and any(x - a0 < r.gap for x in fo)):
                     continue
             if (r.left_max is not None and left > r.left_max) or (r.left_min is not None and left < r.left_min):
                 continue
