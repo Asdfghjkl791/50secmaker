@@ -57,9 +57,14 @@ RTDS = "wss://ws-live-data.polymarket.com"
 POLYBOLT = "wss://ws-live-v2.polymarket.com/ws"
 DERIBIT = "https://www.deribit.com/api/v2/public"
 KLINES = "https://data-api.binance.vision/api/v3/klines"
-SYM = {"BTC": "btcusdt", "ETH": "ethusdt"}
+SYM = {"BTC": "btcusdt", "ETH": "ethusdt", "SOL": "solusdt", "XRP": "xrpusdt"}
 FULL = {"BTC": "bitcoin", "ETH": "ethereum"}
-ASSETS = ("BTC", "ETH")
+CORE = ("BTC", "ETH")                          # the coins that trade
+# Nov 29: SOL and XRP are RECORDED only (5m + 15m, all four fairs, order books) to test the far-ahead rules on them.
+# No rule can trade them. Railway variable ALT_REC=off switches this off without a new upload.
+ALT_REC = os.environ.get("ALT_REC", "on").strip().lower() in ("1", "true", "yes", "on")
+ALTS = ("SOL", "XRP") if ALT_REC else ()
+ASSETS = CORE + ALTS
 LEAD_V = ("bybit", "okx", "hl", "kraken", "bitstamp", "cb")
 
 
@@ -68,7 +73,7 @@ class Rule:
     def __init__(self, code, name, asset, tf, trig, fair, gap, lo, hi, hi_incl=True, R=False, left_max=None, left_min=None,
                  conf=None, trol=False, lc=False, cap=10, live=False, bc=None, early=False, fair2=None, gap2=None, follow=None,
                  lc_min=None, opp_max=None, same_min=None, same_max=None, first_age=None, bps_min=None,
-                 fade=False, fmin=None, fmax=None, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None):
+                 fade=False, fmin=None, fmax=None, fmin2=None, fall=None, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None):
         # Nov 19 additions (all optional, None/False = not used, so the older rules behave exactly as before):
         #   fair=None      no fair-price test at all · fair="ad" = whichever TWAP fair (Deribit vol / our vol) scored better lately
         #   lc_min         other exchanges must move >= this many bp our way in the 0.5s after the jump (no R check)
@@ -206,9 +211,30 @@ RULES = [
     # Aug 19-Oct 18 history (5 coins, same idea measured as a 2.5x lead): 244 tr, 0 lost. Pays ~3c per $1; a loss costs ~30 wins.
     Rule("S4B", "BTC 4h S1 far ahead", "BTC", 240, 2, "tw_o", 1, 85, 97, fmin=97.99, left_min=1440, left_max=5760, early=True, cap=2),
     Rule("S4E", "ETH 4h S1 far ahead", "ETH", 240, 2, "tw_o", 1, 85, 97, fmin=97.99, left_min=1440, left_max=5760, early=True, cap=2),
+    # Nov 29 (paper): S1 on 15m / 5m. Buy the jump side when it is far ahead and BOTH TWAP fairs (Deribit vol AND own vol)
+    # agree it is nearly certain. One fair alone failed: the standard fair lost 6 of 103 on Oct 29-Nov 15, the own-vol fair
+    # lost 5 on Nov 13-28. Both together (cautious pricing, $100):
+    #   S15B BTC 15m, both >= 99, 5-10 min left: Oct 29-Nov 15 42 tr 0 lost +$110 · Nov 13-28 53 tr 0 lost +$103
+    #   S15E ETH 15m, both >= 98, 2-10 min left: Nov 13-28 77 tr 0 lost +$144 (picked from many settings, not confirmed)
+    #   S5E  ETH 5m,  both >= 99, 60-120s left:  Nov 13-28 31 tr 0 lost +$53  (picked from many settings, not confirmed)
+    Rule("S15B", "BTC 15m S1 both fairs", "BTC", 15, 3, "tw_d", 1, 85, 97, fmin=98.99, fair2="tw_o", fmin2=98.99, left_min=300, left_max=600, early=True, cap=2),
+    Rule("S15E", "ETH 15m S1 both fairs", "ETH", 15, 2, "tw_d", 1, 85, 97, fmin=97.99, fair2="tw_o", fmin2=97.99, left_min=120, left_max=600, early=True, cap=2),
+    Rule("S5E", "ETH 5m S1 both fairs", "ETH", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fair2="tw_o", fmin2=98.99, left_min=60, left_max=120, early=True, cap=2),
+    # Nov 29 (paper): the same idea with ALL FOUR fairs agreeing (TWAP + Binance, Deribit vol + own vol). Recorder Nov 13-28,
+    # cautious pricing, $100. This was the steadiest version: on 15m it had no losses at 98, 99 and 99.5, in both time windows.
+    #   A15B BTC 15m all four >= 98, 2-10 min left, ask 85-98: 161 tr 0 lost +$264, up 16 of 16 days
+    #   A15E ETH 15m same:                                      86 tr 0 lost +$114, up 15 of 15 days
+    #   A5B  BTC 5m  all four >= 99, 1-4 min left, ask 85-97:   32 tr 0 lost +$59   (at >= 98 it lost 2 - less steady)
+    #   A5E  ETH 5m  same:                                      19 tr 0 lost +$48
+    # Not checked on older data (the old recorder did not store the Binance fairs).
+    Rule("A15B", "BTC 15m S1 all four fairs", "BTC", 15, 2, "tw_d", 1, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("A15E", "ETH 15m S1 all four fairs", "ETH", 15, 2, "tw_d", 1, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("A5B", "BTC 5m S1 all four fairs", "BTC", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
+    Rule("A5E", "ETH 5m S1 all four fairs", "ETH", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
 ]
 RULE = {r.code: r for r in RULES}
-PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in ASSETS}
+PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
+PLAN.update({a: [5, 15] for a in ALTS})          # recorder only
 AD_KEYS = sorted({(r.asset, r.tf, r.trig) for r in RULES if r.fair == "ad"})          # what the adaptive scorer has to follow
 LOOK_KEYS = {(r.asset, r.tf) for r in RULES if r.dip or r.flat or r.persist or r.cheap_age}  # markets whose earlier looks we keep
 CHEAP_PX = 35.0                               # cheap_age: "was it above this price recently?"
@@ -788,7 +814,7 @@ def binance_book_worker(venue):
 
 
 def lead_worker(v):
-    cs = list(ASSETS)
+    cs = list(CORE)                              # other-exchange feeds only for the coins that trade (keeps the bot fast)
     if v == "bybit":
         url, subs, ping = "wss://stream.bybit.com/v5/public/linear", [{"op": "subscribe", "args": [f"orderbook.1.{a}USDT" for a in cs]}], {"op": "ping"}
     elif v == "okx":
@@ -926,9 +952,15 @@ def deribit_worker():
     """Deribit at-the-money implied vol (nearest expiry >= 1h) per coin, once a minute"""
     while True:
         t = time.time()
+        usdc = None
         for a in ASSETS:
             try:
-                opts = (requests.get(f"{DERIBIT}/get_book_summary_by_currency", params={"currency": a, "kind": "option"}, timeout=15).json() or {}).get("result") or []
+                if a in CORE:
+                    opts = (requests.get(f"{DERIBIT}/get_book_summary_by_currency", params={"currency": a, "kind": "option"}, timeout=15).json() or {}).get("result") or []
+                else:                                   # SOL / XRP options are USDC-settled on Deribit: SOL_USDC-29NOV26-140-C, strikes like 2d2 = 2.2
+                    if usdc is None:
+                        usdc = (requests.get(f"{DERIBIT}/get_book_summary_by_currency", params={"currency": "USDC", "kind": "option"}, timeout=15).json() or {}).get("result") or []
+                    opts = [x for x in usdc if (x.get("instrument_name") or "").startswith(a + "_USDC-")]
                 by = {}
                 for x in opts:
                     p = (x.get("instrument_name") or "").split("-")
@@ -936,7 +968,7 @@ def deribit_worker():
                         continue
                     try:
                         e = datetime.strptime(p[1], "%d%b%y").replace(hour=8, tzinfo=timezone.utc).timestamp()
-                        K, F = float(p[2]), float(x.get("underlying_price") or 0)
+                        K, F = float(p[2].replace("d", ".")), float(x.get("underlying_price") or 0)
                     except Exception:
                         continue
                     if e > t and F > 0:
@@ -1342,7 +1374,12 @@ def eval_market(a, tf, o, m, up, t0, feed, bps, fu, m10, m2, rules, delay):
                 continue
             if r.fair2:                                # second fair price must agree too (paper rule LC5B)
                 f2 = fu.get(r.fair2)
-                if f2 is None or (f2 if rup else 100 - f2) - a0 < r.gap2:
+                f2v = None if f2 is None else (f2 if rup else 100 - f2)
+                if f2v is None or (r.gap2 is not None and f2v - a0 < r.gap2) or (r.fmin2 is not None and not f2v > r.fmin2):
+                    continue
+            if r.fall:                                 # Nov 29: every fair listed must also be above fmin for the side we buy
+                fo = [fu.get(k2) for k2 in r.fall]
+                if any(x is None or not (x if rup else 100 - x) > r.fmin for x in fo):
                     continue
             if (r.left_max is not None and left > r.left_max) or (r.left_min is not None and left < r.left_min):
                 continue
@@ -1431,6 +1468,8 @@ def rec_capture(a, trig, feed, bps, t0):
                 k, _ = tw_strike(a, tf, o)
                 fu["tw_tick_ref"] = round(pc / k * 1e4 - 1e4, 3) if (pc and k) else None
             k, src = tw_strike(a, tf, o)
+            if a in ALTS and not any(v is not None and (v >= 90 or v <= 10) for kf, v in fu.items() if kf in ("tw_d", "tw_o", "bn_d", "bn_o")):
+                continue                                # SOL / XRP: keep only the moments one side is far ahead (keeps the database small)
             per[(tf, o)] = {"fair": fu, "left": round(o + tf * 60 - t0, 2), "k": k, "ksrc": src, "bn": (opens.get((a, tf, o)) or {}).get("bn"),
                             "up_tok": m["up"], "dn_tok": m["dn"], "s": {}}
         for off in REC_OFFS:
