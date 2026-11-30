@@ -239,6 +239,13 @@ RULES = [
     Rule("A1E", "ETH 1h S1 all four fairs", "ETH", 60, 2, "tw_d", 0, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), left_min=360, left_max=2700, early=True, cap=2),
     Rule("A4B", "BTC 4h S1 all four fairs", "BTC", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
     Rule("A4E", "ETH 4h S1 all four fairs", "ETH", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
+    # Nov 30 (paper): the ORIGINAL strict S1 next to the looser A1 / A4 rules, to compare. All four fairs must put the leader
+    # at 3x the expected move on 1h (fair > 99.86) and 2.5x on 4h (fair > 99.37). On Aug-Oct history the strict levels had no
+    # losses (1h at 3.5x: 141 trades, 4h at 2.5x: 225 trades, 7 coins) while the looser A1 level lost 11 of 386. Rare: ~1 a day.
+    Rule("T1B", "BTC 1h S1 strict 3x, all four", "BTC", 60, 2, "tw_d", 0, 85, 98, fmin=99.86, fall=("tw_o", "bn_d", "bn_o"), left_min=360, left_max=2700, early=True, cap=2),
+    Rule("T1E", "ETH 1h S1 strict 3x, all four", "ETH", 60, 2, "tw_d", 0, 85, 98, fmin=99.86, fall=("tw_o", "bn_d", "bn_o"), left_min=360, left_max=2700, early=True, cap=2),
+    Rule("T4B", "BTC 4h S1 strict 2.5x, all four", "BTC", 240, 2, "tw_d", 0, 85, 98, fmin=99.37, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
+    Rule("T4E", "ETH 4h S1 strict 2.5x, all four", "ETH", 240, 2, "tw_d", 0, 85, 98, fmin=99.37, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
     # Nov 29 (paper): the same "all four fairs agree" idea on the cheap side. BTC 15m, 2-10 min left, our side asks 10-45c and
     # ALL four fairs say it is worth at least 10c more. Few trades (about 1 a day): Nov 13-28 19 tr, 53% won, +$7.64 at $1,
     # +$698 at $100. A two-fair version on Oct 29-Nov 12 made +$15 at $1 over 130 tr, but two fairs alone lost on Nov 13-28.
