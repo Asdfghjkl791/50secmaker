@@ -246,6 +246,18 @@ RULES = [
     Rule("T1E", "ETH 1h S1 strict 3x, all four", "ETH", 60, 2, "tw_d", 0, 85, 98, fmin=99.86, fall=("tw_o", "bn_d", "bn_o"), left_min=360, left_max=2700, early=True, cap=2),
     Rule("T4B", "BTC 4h S1 strict 2.5x, all four", "BTC", 240, 2, "tw_d", 0, 85, 98, fmin=99.37, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
     Rule("T4E", "ETH 4h S1 strict 2.5x, all four", "ETH", 240, 2, "tw_d", 0, 85, 98, fmin=99.37, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
+    # Dec 1 (paper): first far-ahead rules on SOL and XRP. Evidence, all rough or with fewer fairs than these rules use:
+    #  - long-shot bot scans Nov 17-30 (one home-made fair): 4h lead >= 2x: 44 SOL+XRP trades 0 lost; 15m lead >= 3x: 26, 0 lost
+    #  - Aug-Oct history: 4h lead >= 2.5x: 170 SOL+XRP trades 0 lost (+$450 at $100); 15m needed 3.5x (3x lost 2 of 99)
+    #  - old other-coin recorder Nov 21-30 (TWO fairs >= 99): SOL 15m 27 tr 0 lost, XRP 28 tr 2 lost -> two fairs are not
+    #    enough on these coins either; A15S / A15X test whether FOUR fairs are. Treat A15S / A15X as the least proven.
+    # Books are thin on these coins: about $100 a trade at most.
+    Rule("A4S", "SOL 4h S1 2.5x, all four", "SOL", 240, 2, "tw_d", 0, 85, 98, fmin=99.37, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
+    Rule("T15S", "SOL 15m S1 3.5x, all four", "SOL", 15, 2, "tw_d", 0, 85, 98, fmin=99.97, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("A15S", "SOL 15m S1 all four >= 99", "SOL", 15, 2, "tw_d", 0, 85, 98, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("A4X", "XRP 4h S1 2.5x, all four", "XRP", 240, 2, "tw_d", 0, 85, 98, fmin=99.37, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
+    Rule("T15X", "XRP 15m S1 3.5x, all four", "XRP", 15, 2, "tw_d", 0, 85, 98, fmin=99.97, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
+    Rule("A15X", "XRP 15m S1 all four >= 99", "XRP", 15, 2, "tw_d", 0, 85, 98, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
     # Nov 29 (paper): the same "all four fairs agree" idea on the cheap side. BTC 15m, 2-10 min left, our side asks 10-45c and
     # ALL four fairs say it is worth at least 10c more. Few trades (about 1 a day): Nov 13-28 19 tr, 53% won, +$7.64 at $1,
     # +$698 at $100. A two-fair version on Oct 29-Nov 12 made +$15 at $1 over 130 tr, but two fairs alone lost on Nov 13-28.
@@ -270,7 +282,7 @@ RULES = [
 ]
 RULE = {r.code: r for r in RULES}
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
-PLAN.update({a: [5, 15] for a in ALTS})          # recorder only
+PLAN.update({a: [5, 15, 240] for a in ALTS})     # recorded; Dec 1: plus a few paper rules (see the SOL / XRP rules)
 AD_KEYS = sorted({(r.asset, r.tf, r.trig) for r in RULES if r.fair == "ad"})          # what the adaptive scorer has to follow
 LOOK_KEYS = {(r.asset, r.tf) for r in RULES if r.dip or r.flat or r.persist or r.cheap_age}  # markets whose earlier looks we keep
 CHEAP_PX = 35.0                               # cheap_age: "was it above this price recently?"
@@ -2756,7 +2768,7 @@ def main():
         log.info("EH1 and H1C moved to paper for the new hourly markets")
     if LIVE_START and kv_get("live_on") is None:
         kv_set("live_on", "1")
-    workers = [market_worker, open_worker, pm_worker, chainlink_worker, chainlink_new_worker, cl_estimate_worker, twap_feed_worker, deribit_worker, settler, balance_worker,
+    workers = [market_worker, open_worker, pm_worker, chainlink_new_worker, cl_estimate_worker, twap_feed_worker, deribit_worker, settler, balance_worker,
                copier_worker, telegram_worker, daily_worker, warm_worker, summary_worker, rec_outcome_worker,
                kv_worker, risk_worker, keepalive_worker, ad_worker]
     for fn in workers:
