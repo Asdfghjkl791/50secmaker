@@ -281,6 +281,8 @@ px = {a: {} for a in ASSETS}                 # px[asset][venue] = deque((t, mid)
 px1s = {a: deque(maxlen=4000) for a in ASSETS}
 px60 = {a: deque(maxlen=720) for a in ASSETS}           # one Binance price a minute, 12h back: long-window volatility for 1h / 4h markets
 cl = {a: deque(maxlen=20000) for a in ASSETS}          # (chainlink_ts, received_ts, value)
+cl_real = {a: [0.0, 0.0] for a in ASSETS}              # [when the last REAL Chainlink price arrived, its Chainlink timestamp]
+cl_est = {a: None for a in ASSETS}                     # (when, value, basis) of the last ESTIMATED Chainlink price (Nov 30)
 tw_feed = {a: deque(maxlen=20000) for a in ASSETS}     # Polymarket 60s TWAP feed (ts, value)
 ivs = {a: {"ts": 0, "iv": None} for a in ASSETS}   # recorder method (ETH rules, BTC 1h/4h)
 iv50 = {"ts": 0, "iv": None}                          # 50secmaker method (BTC 5m/15m rules were found with this one)
@@ -930,6 +932,95 @@ def _points(m):
     return out
 
 
+def cl_take(a, ts, v, now):
+    """a REAL Chainlink price arrived (old feed or new feed)"""
+    if ts > cl_real[a][1]:
+        if cl_real[a][0]:
+            cl_gaps[a].append((now, now - cl_real[a][0]))
+        cl_real[a][0], cl_real[a][1] = now, ts
+        cl[a].append((ts, now, v))
+        _push(a, "cl", v, now, every=0)
+
+
+def cl_estimate_worker():
+    """Nov 30: Polymarket's old Chainlink price feed went silent (it is being retired; the new one needs a Chainlink key).
+    While no real Chainlink price has arrived for CL_STALE seconds, estimate it once a second from two feeds that still work:
+      basis    = Binance's average over the last 60s  -  Polymarket's 60s Chainlink TWAP (the number markets settle on)
+      estimate = Binance now - basis
+    The estimate goes into the same list as real prices, so the TWAP fairs keep working. Real prices take over when they return."""
+    while True:
+        time.sleep(1)
+        now = time.time()
+        for a in ASSETS:
+            try:
+                if now - cl_real[a][0] <= CL_STALE or not tw_feed[a]:
+                    continue
+                ts, tw = tw_feed[a][-1]
+                if now - ts > 10:                       # the TWAP feed is down too -> no estimate, the rules skip as before
+                    continue
+                pts = [p for tt, p in list(px1s[a])[-300:] if ts - 60 <= tt <= ts]
+                b1 = last(a, "vis")
+                if len(pts) < 40 or not b1 or not tw:
+                    continue
+                basis = sum(pts) / len(pts) - tw
+                if abs(basis) / b1 > 0.01:              # more than 1% apart: something is wrong, do not use it
+                    continue
+                v = b1 - basis
+                cl[a].append((now, now, v))
+                cl_est[a] = (now, v, basis)
+            except Exception as e:
+                _err("cl_est", e)
+
+
+def chainlink_new_worker():
+    """try the NEW Polymarket feed for real Chainlink spot prices (works only if the account is allowed; CHAINLINK_API_KEY optional)"""
+    while True:
+        k, s_, p_ = (os.environ.get(x, "") for x in ("POLY_API_KEY", "POLY_API_SECRET", "POLY_API_PASSPHRASE"))
+        if not (k and s_ and p_) and POLY_PRIVATE_KEY:
+            try:
+                cr = clob().creds
+                k, s_, p_ = cr.api_key, cr.api_secret, cr.api_passphrase
+            except Exception as e:
+                _err("cl_new_creds", e)
+        if k and s_ and p_:
+            break
+        time.sleep(300)
+    auth = {"op": "auth", "rid": "a1", "auth": {"apiKey": k, "secret": s_, "passphrase": p_}}
+    if os.environ.get("CHAINLINK_API_KEY"):
+        auth["chainlink_api_key"] = os.environ["CHAINLINK_API_KEY"]
+    subs = [auth, {"op": "subscribe", "rid": "s1", "subscriptions": [{"channel": "price.crypto", "filter": {"symbol": f"{a.lower()}usd", "provider": "chainlink"}} for a in ASSETS]}]
+    sym = {f"{a.lower()}usd": a for a in ASSETS}
+
+    def walk(x, out):
+        if isinstance(x, dict):
+            if x.get("value") is not None and (x.get("timestamp") or x.get("ts")) is not None:
+                out.append(x)
+                return
+            for kk in ("payload", "data", "snapshot"):
+                if kk in x:
+                    walk(x[kk], out)
+        elif isinstance(x, list):
+            for y in x:
+                walk(y, out)
+
+    def on(m):
+        if str(m.get("channel", "")) != "price.crypto":
+            return
+        now, out = time.time(), []
+        walk(m.get("payload"), out)
+        for it in out:
+            try:
+                if "chainlink" not in str(it.get("source", "")).lower():
+                    continue                            # a fallback provider (Pyth / Binance) is not the settlement price
+                a = sym.get(str(it.get("symbol", "")).lower())
+                tsf = float(it.get("timestamp") or it.get("ts"))
+                if a:
+                    cl_take(a, tsf / 1000 if tsf > 1e11 else tsf, float(it.get("full_accuracy_value") or it.get("value")), now)
+            except (TypeError, ValueError):
+                pass
+    _run_ws("chainlink_new", POLYBOLT, on, subs, None, 15, 60, 60)
+
+
 def chainlink_worker():
     """the Chainlink prices the 5m/15m/4h markets settle on (Polymarket's public live-data feed)"""
     subs = [{"action": "subscribe", "subscriptions": [{"topic": "crypto_prices_chainlink", "type": "*", "filters": json.dumps({"symbol": f"{a.lower()}/usd"})} for a in ASSETS]}]
@@ -940,14 +1031,8 @@ def chainlink_worker():
         top = str((m.get("payload") or {}).get("symbol", "")).lower() if isinstance(m.get("payload"), dict) else ""
         for ts, v, s in _points(m):
             a = sym.get((s or top).lower())
-            if not a:
-                continue
-            q = cl[a]
-            if not q or ts > q[-1][0]:
-                if q:
-                    cl_gaps[a].append((now, now - q[-1][1]))
-                q.append((ts, now, v))
-                _push(a, "cl", v, now, every=0)
+            if a:
+                cl_take(a, ts, v, now)
     # Nov 14: two connections + quick reconnect (before: 30s silence + 5s pause, price up to ~35s old).
     # Nov 16: the feed comes in bursts with normal pauses up to ~11s, so treat 15s of silence as dead (5s caused needless reconnects).
     for i in (1, 2):
@@ -1495,7 +1580,7 @@ def rec_capture(a, trig, feed, bps, t0):
             mk = [(k, dict(v)) for k, v in markets.items() if k[0] == a and k[2] <= t0 < k[2] + k[1] * 60]
         if not mk:
             return
-        base = {"cl_age": round(t0 - cl[a][-1][1], 2) if cl[a] else None, "pm_lag0": round(st["pm_lag"], 3) if st.get("pm_lag") is not None else None, "bps": bps, "feed": feed, "m10": lead_mean(a, t0, -10, sg), "m2": lead_mean(a, t0, -2, sg),
+        base = {"cl_age": round(t0 - cl[a][-1][1], 2) if cl[a] else None, "cl_est": 1 if (time.time() - cl_real[a][0] > CL_STALE) else 0, "pm_lag0": round(st["pm_lag"], 3) if st.get("pm_lag") is not None else None, "bps": bps, "feed": feed, "m10": lead_mean(a, t0, -10, sg), "m2": lead_mean(a, t0, -2, sg),
                 "vis0": last(a, "vis", t0), "sig": sigma(a), "sigl1": sigma_long(a, 3600), "sigl4": sigma_long(a, 14400), "iv": (ivs.get(a) or {}).get("iv"), "iv50": iv50.get("iv") if a == "BTC" else None}
         per = {}
         for (a_, tf, o), m in mk:
@@ -2226,7 +2311,7 @@ def status_text():
              + f" · book reconnects {st.get('pm_drops', 0)}"]
     for a in ASSETS:
         lines.append(f"{a}: binance {age(a, 'vis')}/{age(a, 'spot')}/{age(a, 'fut')} · others " + " ".join(f"{v} {age(a, v)}" for v in LEAD_V)
-                     + f" · chainlink {age(a, 'cl')} · twap feed {'%.0fs' % (now - tw_feed[a][-1][0]) if tw_feed[a] else 'none'} · deribit iv {ivs[a].get('iv')}"
+                     + f" · chainlink {age(a, 'cl')}" + (f" (ESTIMATE in use, {now - cl_est[a][0]:.0f}s old, basis {cl_est[a][2]:+.2f})" if (cl_est[a] and now - cl_real[a][0] > CL_STALE) else "") + f" · twap feed {'%.0fs' % (now - tw_feed[a][-1][0]) if tw_feed[a] else 'none'} · deribit iv {ivs[a].get('iv')}"
                      + (f" (5m/15m: {iv50.get('iv')})" if a == "BTC" else ""))
     lines.append(ft_line())
     rd = []
@@ -2671,7 +2756,7 @@ def main():
         log.info("EH1 and H1C moved to paper for the new hourly markets")
     if LIVE_START and kv_get("live_on") is None:
         kv_set("live_on", "1")
-    workers = [market_worker, open_worker, pm_worker, chainlink_worker, twap_feed_worker, deribit_worker, settler, balance_worker,
+    workers = [market_worker, open_worker, pm_worker, chainlink_worker, chainlink_new_worker, cl_estimate_worker, twap_feed_worker, deribit_worker, settler, balance_worker,
                copier_worker, telegram_worker, daily_worker, warm_worker, summary_worker, rec_outcome_worker,
                kv_worker, risk_worker, keepalive_worker, ad_worker]
     for fn in workers:
