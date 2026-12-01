@@ -229,8 +229,8 @@ RULES = [
     # Not checked on older data (the old recorder did not store the Binance fairs).
     Rule("A15B", "BTC 15m S1 all four fairs", "BTC", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
     Rule("A15E", "ETH 15m S1 all four fairs", "ETH", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
-    Rule("A5B", "BTC 5m S1 all four fairs", "BTC", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
-    Rule("A5E", "ETH 5m S1 all four fairs", "ETH", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
+    Rule("A5B", "BTC 5m S1 all four fairs", "BTC", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=210, early=True, cap=2),
+    Rule("A5E", "ETH 5m S1 all four fairs", "ETH", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=210, early=True, cap=2),
     # Nov 29 (paper): all-four-fairs on the 1-hour and 4-hour markets too (recorder, cautious pricing, $100):
     #   A1B BTC 1h all four >= 97, 6-45 min left, ask 85-98: 60 tr 0 lost +$110 in 12 days · A1E ETH: 50 tr 0 lost +$80
     #   A4B BTC 4h all four >= 95, 24-96 min left, ask 85-98: 39 tr 0 lost +$70 in 16 days · A4E ETH: 42 tr 0 lost +$72
@@ -269,18 +269,25 @@ RULES = [
     # A rules (only about $3 a day at $100 comes from markets the A rules did not trade).
     Rule("AD15B", "BTC 15m leader after a dip, all four", "BTC", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
     Rule("AD15E", "ETH 15m leader after a dip, all four", "ETH", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
-    Rule("AD5B", "BTC 5m leader after a dip, all four", "BTC", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
-    Rule("AD5E", "ETH 5m leader after a dip, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=240, early=True, cap=2),
+    Rule("AD5B", "BTC 5m leader after a dip, all four", "BTC", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=210, early=True, cap=2),
+    Rule("AD5E", "ETH 5m leader after a dip, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=210, early=True, cap=2),
     # Nov 29 (paper): underpriced leader on 5m. All four fairs put the leader at >= 98 AND the ask is at least 3c below every one
     # of them (so we pay about 95c, not 98c). BTC: 47 tr 0 lost on Oct 29-Nov 12 (two fairs), 39 tr 0 lost on Nov 13-28, about
     # $11 a day at $100 in both. ETH 5m: 23 tr 0 lost (Nov 13-28 only). Fragile: a 2c gap lost 2 trades and fairs >= 97 lost too,
     # so keep 98 and 3c exactly. About 60% of these markets are also traded by the A / AD rules.
-    Rule("G5B", "BTC 5m underpriced leader", "BTC", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=270, early=True, cap=2),
-    Rule("G5BD", "BTC 5m underpriced leader after a dip", "BTC", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=270, early=True, cap=2),
-    Rule("G5E", "ETH 5m underpriced leader", "ETH", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=270, early=True, cap=2),
-    Rule("G5ED", "ETH 5m underpriced leader after a dip", "ETH", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=270, early=True, cap=2),
+    Rule("G5B", "BTC 5m underpriced leader", "BTC", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
+    Rule("G5BD", "BTC 5m underpriced leader after a dip", "BTC", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
+    Rule("G5E", "ETH 5m underpriced leader", "ETH", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
+    Rule("G5ED", "ETH 5m underpriced leader after a dip", "ETH", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
 ]
 RULE = {r.code: r for r in RULES}
+# Dec 1: the far-ahead rules are one idea seen from several angles, and several of them often fire in the same market.
+# On Dec 1 four of them bought one ETH 5m market that lost (-$400 on paper at $100 instead of -$100). LIVE: only the first
+# rule of this group to fire in a market may buy it. Paper is unchanged - every rule still logs its own paper trade.
+FAR_GROUP = {"A15B", "A15E", "A5B", "A5E", "A1B", "A1E", "A4B", "A4E", "AD15B", "AD15E", "AD5B", "AD5E", "G5B", "G5BD", "G5E", "G5ED",
+             "S15B", "S15E", "S5E", "S4B", "S4E", "T1B", "T1E", "T4B", "T4E", "A4S", "A4X", "T15S", "T15X", "A15S", "A15X"}
+for _r in RULES:
+    _r.grp = "far" if _r.code in FAR_GROUP else None
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
 PLAN.update({a: [5, 15, 240] for a in ALTS})     # recorded; Dec 1: plus a few paper rules (see the SOL / XRP rules)
 AD_KEYS = sorted({(r.asset, r.tf, r.trig) for r in RULES if r.fair == "ad"})          # what the adaptive scorer has to follow
@@ -311,6 +318,7 @@ order_lock = threading.Lock()
 _outcomes = {}
 JH = {}                                      # (asset, trig) -> deque((t0, direction)): every jump, for the "clean move" rules
 LOOKS = {}                                   # (asset, tf, o) -> deque((t0, direction, up ask, down ask, fairs)): what a market looked like at each jump
+LIVE_GRP = {}                                # (asset, tf, o, group) -> code of the first LIVE rule of that group to buy the market (Dec 1)
 LIVE_SIDE = {}                               # (asset, tf, o) -> side the first LIVE fill in that market took (Nov 20: opposite-side guard)
 AD = {}                                      # (asset, tf) -> {"pick", "tw_d", "tw_o", "n", "ts"}: which TWAP fair scored better over the last 24h
 AD_DEFAULT = "tw_d"                          # until 40 settled samples exist, the adaptive rules use the Deribit-vol fair (as tested)
@@ -1938,6 +1946,16 @@ def decide(r, c):
                     elif held != c["side"]:
                         why = f"paused in this market: another live rule already holds {held}"
                         opp_blocked = True
+            gk_, mine_g = mk_ + (getattr(r, "grp", None),), False
+            if not why and gk_[3]:                 # Dec 1: one live buy per market for the far-ahead family
+                with dlock:
+                    first_code = LIVE_GRP.get(gk_)
+                    if first_code is None:
+                        LIVE_GRP[gk_] = r.code
+                        mine_g = True
+                    elif first_code != r.code:
+                        why = f"paused in this market: {first_code} already bought it (one buy per market)"
+                        opp_blocked = True         # done with this market, no retries
             if not why:
                 try:
                     ok, resp, note = buy(c["tok"], stk, cap, tim)
@@ -1947,6 +1965,10 @@ def decide(r, c):
                     with dlock:
                         if LIVE_SIDE.get(mk_) == c["side"]:
                             LIVE_SIDE.pop(mk_, None)
+                if not ok and mine_g:
+                    with dlock:
+                        if LIVE_GRP.get(gk_) == r.code:
+                            LIVE_GRP.pop(gk_, None)
         lag = ((tim.get("resp") or time.time()) - t0) if tim else None
         if not live:                               # paper bookkeeping waits until 0.4s after the jump, out of the way of any live order
             time.sleep(max(0.0, t0 + 0.4 - time.time()))   # (the paper price is read later anyway: 1s after the jump, 0.5s on 15m)
@@ -2135,6 +2157,8 @@ def settler():
             with dlock:
                 for k in [k for k in list(LIVE_SIDE) if k[2] + k[1] * 60 < now - 600]:
                     LIVE_SIDE.pop(k, None)
+                for k in [k for k in list(LIVE_GRP) if k[2] + k[1] * 60 < now - 600]:
+                    LIVE_GRP.pop(k, None)
             with lock:                                # memory housekeeping: finished markets' looks, week-old results
                 for k in [k for k in list(LOOKS) if k[2] + k[1] * 60 < now - 600]:
                     LOOKS.pop(k, None)
