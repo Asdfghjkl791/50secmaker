@@ -73,7 +73,7 @@ class Rule:
     def __init__(self, code, name, asset, tf, trig, fair, gap, lo, hi, hi_incl=True, R=False, left_max=None, left_min=None,
                  conf=None, trol=False, lc=False, cap=10, live=False, bc=None, early=False, fair2=None, gap2=None, follow=None,
                  lc_min=None, opp_max=None, same_min=None, same_max=None, first_age=None, bps_min=None,
-                 fade=False, fmin=None, fmax=None, fmin2=None, fall=None, fall_gap=False, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None):
+                 fade=False, fmin=None, fmax=None, fmin2=None, fall=None, fall_gap=False, held=None, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None):
         # Nov 19 additions (all optional, None/False = not used, so the older rules behave exactly as before):
         #   fair=None      no fair-price test at all · fair="ad" = whichever TWAP fair (Deribit vol / our vol) scored better lately
         #   lc_min         other exchanges must move >= this many bp our way in the 0.5s after the jump (no R check)
@@ -279,19 +279,34 @@ RULES = [
     Rule("G5BD", "BTC 5m underpriced leader after a dip", "BTC", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
     Rule("G5E", "ETH 5m underpriced leader", "ETH", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
     Rule("G5ED", "ETH 5m underpriced leader after a dip", "ETH", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
+    # Dec 2 (paper): STEADY leader. After two losses in two days (ETH 5m Dec 1, BTC 15m Dec 2) I looked at all 13 losing
+    # markets among far-ahead signals since Nov 13: in 12 of them the lead was under 45 seconds old when we bought (a violent
+    # move that then reversed). These rules buy only when all four fairs have had our side at >= 90 for at least 60 seconds.
+    #   all four >= 98 + lead held 60s, Nov 13-Dec 2: 15m 217 markets 0 lost, 5m 67 markets 0 lost, about +$19 a day at $100
+    #   same idea on Oct 29-Nov 12 (BTC, two fairs): 15m 80 markets 0 lost, 5m 19 markets 1 lost
+    #   without the 60s: 596 markets, 7 lost. Found after seeing the losses, so this is a hypothesis to test, not a proven fix.
+    Rule("H15B", "BTC 15m steady leader, all four", "BTC", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=120, left_max=600, early=True, cap=2),
+    Rule("H15BD", "BTC 15m steady leader after a dip, all four", "BTC", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=120, left_max=600, early=True, cap=2),
+    Rule("H5B", "BTC 5m steady leader, all four", "BTC", 5, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=60, left_max=210, early=True, cap=2),
+    Rule("H5BD", "BTC 5m steady leader after a dip, all four", "BTC", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=60, left_max=210, early=True, cap=2),
+    Rule("H15E", "ETH 15m steady leader, all four", "ETH", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=120, left_max=600, early=True, cap=2),
+    Rule("H15ED", "ETH 15m steady leader after a dip, all four", "ETH", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=120, left_max=600, early=True, cap=2),
+    Rule("H5E", "ETH 5m steady leader, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=60, left_max=210, early=True, cap=2),
+    Rule("H5ED", "ETH 5m steady leader after a dip, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=60, left_max=210, early=True, cap=2),
 ]
 RULE = {r.code: r for r in RULES}
 # Dec 1: the far-ahead rules are one idea seen from several angles, and several of them often fire in the same market.
 # On Dec 1 four of them bought one ETH 5m market that lost (-$400 on paper at $100 instead of -$100). LIVE: only the first
 # rule of this group to fire in a market may buy it. Paper is unchanged - every rule still logs its own paper trade.
 FAR_GROUP = {"A15B", "A15E", "A5B", "A5E", "A1B", "A1E", "A4B", "A4E", "AD15B", "AD15E", "AD5B", "AD5E", "G5B", "G5BD", "G5E", "G5ED",
-             "S15B", "S15E", "S5E", "S4B", "S4E", "T1B", "T1E", "T4B", "T4E", "A4S", "A4X", "T15S", "T15X", "A15S", "A15X"}
+             "S15B", "S15E", "S5E", "S4B", "S4E", "T1B", "T1E", "T4B", "T4E", "A4S", "A4X", "T15S", "T15X", "A15S", "A15X",
+             "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED"}
 for _r in RULES:
     _r.grp = "far" if _r.code in FAR_GROUP else None
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
 PLAN.update({a: [5, 15, 240] for a in ALTS})     # recorded; Dec 1: plus a few paper rules (see the SOL / XRP rules)
 AD_KEYS = sorted({(r.asset, r.tf, r.trig) for r in RULES if r.fair == "ad"})          # what the adaptive scorer has to follow
-LOOK_KEYS = {(r.asset, r.tf) for r in RULES if r.dip or r.flat or r.persist or r.cheap_age}  # markets whose earlier looks we keep
+LOOK_KEYS = {(r.asset, r.tf) for r in RULES if r.dip or r.flat or r.persist or r.cheap_age or r.held}  # markets whose earlier looks we keep
 CHEAP_PX = 35.0                               # cheap_age: "was it above this price recently?"
 
 # ── shared state ─────────────────────────────────────────────────────────────────
@@ -1525,6 +1540,17 @@ def eval_market(a, tf, o, m, up, t0, feed, bps, fu, m10, m2, rules, delay):
                     continue
             if (r.left_max is not None and left > r.left_max) or (r.left_min is not None and left < r.left_min):
                 continue
+            if r.held:                                 # Dec 2: the lead must be OLD - all four fairs have had our side at >= 90
+                with lock:                             # at every jump back to one at least `held` seconds ago
+                    q = [x for x in LOOKS.get((a, tf, o), ()) if x[0] < t0]
+                since = t0
+                for x in reversed(q):
+                    fs = [(x[4] or {}).get(k2) for k2 in ("tw_d", "tw_o", "bn_d", "bn_o")]
+                    if any(v is None for v in fs) or (min(fs) if rup else 100 - max(fs)) < 90:
+                        break
+                    since = x[0]
+                if t0 - since < r.held:
+                    continue
             if r.conf == "filter" and not (m10 is not None and m10 >= 2):
                 continue
             if r.trol and not (m2 is not None and m2 <= 1.15):
