@@ -2405,14 +2405,20 @@ def handle(text):
                     tg(f"can't connect to Polymarket: {e}")
                     return
             tg(f"live trading {'ON' if live_on() else 'OFF'} · ${stake():g} a trade · rules: {', '.join(sorted(live_codes()))}")
-        elif len(args) == 2 and args[0].upper() in RULE and args[1].lower() in ("on", "off"):
+        elif len(args) >= 2 and args[-1].lower() in ("on", "off"):
+            on = args[-1].lower() == "on"
+            want = [c.upper() for x in args[:-1] for c in x.replace(",", " ").split()]
+            bad = [c for c in want if c not in RULE]
+            if bad:
+                tg(f"nothing changed · unknown rule: {', '.join(bad)} (see /rules)")
+                return
             lc = live_codes()
-            (lc.add if args[1].lower() == "on" else lc.discard)(args[0].upper())
+            for c in want:
+                (lc.add if on else lc.discard)(c)
             kv_set("live_rules", ",".join(sorted(lc)))
-            extra = " (this rule hasn't finished its paper test)" if args[1].lower() == "on" and not RULE[args[0].upper()].live else ""
-            tg(f"{RULE[args[0].upper()].name}: {'LIVE' if args[1].lower() == 'on' else 'paper'}{extra}")
+            tg(f"{len(want)} rule(s) now {'LIVE' if on else 'paper'}: {', '.join(want)}\nlive rules now: {', '.join(sorted(live_codes())) or 'none'}")
         else:
-            tg("use /live on, /live off, or /live CODE on|off (see /rules)")
+            tg("use /live on, /live off, or /live CODE CODE ... on|off (see /rules)")
     elif cmd == "/stake":
         try:
             v = float(args[0])
