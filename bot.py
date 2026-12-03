@@ -466,6 +466,42 @@ def _amounts(resp):
         return 0.0, 0.0
 
 
+EXCHANGE_V3 = "0xe3333700cA9d93003F00f0F71f8515005F6c00Aa"
+
+
+def is_v2_id(token):
+    """Polymarket's new-protocol outcome id: top byte 1-3 (market type), bits 40-103 empty. Old ids are random numbers."""
+    try:
+        n = int(token)
+    except (TypeError, ValueError):
+        return False
+    return (n >> 248) in (1, 2, 3) and ((n >> 40) & ((1 << 64) - 1)) == 0
+
+
+def _moa(token, **kw):
+    """order details; new-protocol markets must be signed for the new exchange (position_id), old ones as before (token_id)"""
+    from py_clob_client_v2 import MarketOrderArgs
+    if is_v2_id(token):
+        try:
+            return MarketOrderArgs(position_id=str(token), **kw)
+        except TypeError:
+            raise RuntimeError("Polymarket library too old for the new markets: put py-clob-client-v2==1.2.2 in requirements.txt")
+    return MarketOrderArgs(token_id=str(token), **kw)
+
+
+def v3_allowance():
+    """dollars the new exchange is allowed to take from the wallet (None = couldn't tell)"""
+    try:
+        from py_clob_client_v2 import BalanceAllowanceParams, AssetType
+        r = clob().get_balance_allowance(BalanceAllowanceParams(asset_type=AssetType.COLLATERAL, signature_type=POLY_SIG_TYPE))
+        al = {str(k).lower(): v for k, v in (r.get("allowances") or {}).items()}
+        if EXCHANGE_V3.lower() not in al:
+            return None
+        return float(al[EXCHANGE_V3.lower()]) / 1e6
+    except Exception:
+        return None
+
+
 warmed = set()
 
 
@@ -475,7 +511,7 @@ def warm(token):
         return
     try:
         from py_clob_client_v2 import MarketOrderArgs, OrderType, Side
-        clob().create_market_order(MarketOrderArgs(token_id=token, amount=1.0, side=Side.BUY, price=0.01, order_type=OrderType.FOK))
+        clob().create_market_order(_moa(token, amount=1.0, side=Side.BUY, price=0.01, order_type=OrderType.FOK))
         warmed.add(token)
     except Exception as e:
         _err("warm", e)
@@ -531,8 +567,7 @@ def buy(token, dollars, limit_c, tim):
     with order_lock:
         t0 = time.time()
         lim = max(0.01, min(0.99, round(limit_c / 100.0, 2)))
-        order = clob().create_market_order(MarketOrderArgs(token_id=token, amount=round(dollars, 2), side=Side.BUY, price=lim,
-                                                           order_type=OrderType.FAK))
+        order = clob().create_market_order(_moa(token, amount=round(dollars, 2), side=Side.BUY, price=lim, order_type=OrderType.FAK))
         t1 = time.time()
         try:
             resp = fast_post(clob(), order, OrderType.FAK, tim) or {}
@@ -2205,9 +2240,12 @@ def status_text():
     td = dbq("SELECT COALESCE(SUM(pnl),0) s, COUNT(*) n FROM trades WHERE mode='LIVE' AND status='SETTLED' AND t0 >= ?", (t_day,))[0]
     op = dbq("SELECT COUNT(*) n, COALESCE(SUM(cost),0) c FROM trades WHERE mode='LIVE' AND status='HOLDING'")[0]
     age = lambda a, v: f"{now - px[a][v][-1][0]:.0f}s" if px[a].get(v) else "none"
+    va = v3_allowance() if POLY_PRIVATE_KEY else None
+    va_txt = ("couldn't read it" if va is None else "OK" if va >= stake() else f"NOT ENOUGH (${va:.2f}) — buys will be refused")
     lines = [f"🤖 COMBO bot · live trading {'ON' if on else 'OFF'}" + (f" · {paused()}" if paused() else ""),
              f"stake ${stake():g} (max ${MAX_STAKE:g}) · daily loss stop ${DAILY_LOSS:g} · cash floor ${MIN_BALANCE:g} · max open {MAX_OPEN}",
              f"live rules: {', '.join(sorted(lc)) or 'none'}",
+             f"new exchange permission to spend your cash: {va_txt}",
              f"cash: {'$%.2f' % st['balance'] if st['balance'] is not None else 'unknown (no key)'} · open live trades {op['n']} (${op['c']:.2f}) · today live {money(td['s'])} ({td['n']} settled)",
              f"jumps seen: {st['moves3']} BTC 3bp · {st['moves2']} 2bp · signals {st['signals']} · markets {len(markets)} · PM data {now - st['pm_msg']:.0f}s old"
              + (f" · clock vs Binance {st['fut_lag']:+.3f}s" if st.get("fut_lag") is not None else "")
