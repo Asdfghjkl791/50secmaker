@@ -92,145 +92,9 @@ class Rule:
 
 
 RULES = [
-    Rule("P5", "BTC Plain D5", "BTC", 5, 3, "tw_d", 5, 30, 90, cap=40, live=True),
-    Rule("LS5", "BTC D5-TR-LS", "BTC", 5, 3, "tw_d", 10, 10, 30, hi_incl=False, R=True, cap=30, live=True),
-    # Nov 22: the hourly markets now settle on the Chainlink 60s TWAP (like 5m/15m/4h), so every 1h rule uses the TWAP fair now
-    # (tw_d / tw_l instead of the Binance-candle bn_d / bn_l). EH1 and H1C earned their live money on the old Binance-settled
-    # markets, so they are back on paper until they prove themselves on the new ones (/live EH1 on to put one back).
-    Rule("H1C", "BTC H1-LS-C", "BTC", 60, 2, "tw_d", 10, 10, 30, hi_incl=False, R=True, conf="first", cap=10),
-    Rule("LC5", "ETH D5-LC 30-95", "ETH", 5, 2, "tw_d", 5, 30, 95, R=True, lc=True, cap=15, live=True),
-    Rule("G10C", "ETH D-15LS-G10C", "ETH", 15, 2, "tw_d", 10, 10, 35, hi_incl=False, left_max=600, conf="filter", cap=15, live=True),
-    Rule("E15", "ETH D-15E", "ETH", 15, 2, "tw_d", 5, 15, 95, R=True, left_min=743, left_max=840, cap=5, live=True),
-    Rule("EH1", "ETH H1-LS", "ETH", 60, 2, "tw_d", 10, 10, 30, hi_incl=False, R=True, cap=5),
-    Rule("TROL", "BTC D-15TROL", "BTC", 15, 3, "tw_o", 5, 15, 95, R=True, trol=True, cap=40),
-    Rule("L15", "BTC D-15L", "BTC", 15, 3, "tw_o", 8, 20, 90, left_max=600, cap=15),
-    Rule("H4", "BTC H4-LS", "BTC", 240, 2, "tw_d", 10, 10, 30, hi_incl=False, R=True, cap=15),
-    Rule("EH4C", "ETH H4-LS-C", "ETH", 240, 2, "tw_d", 10, 10, 30, hi_incl=False, R=True, conf="first", cap=10),
-    # Nov 13 (paper): BTC 15m long shot from real-time early2 data. 2bp BTC jump, Binance-candle fair (Deribit vol) - ask >= 10c,
-    # ask 10-30c, no R check, ask read at the jump. Held up even with the order book 2s after the jump.
-    # Nov 17: narrowed to 15-25c. Paper Nov 13-17: 10-15c -$1,579 and 25-30c -$1,569 at $100, 15-25c +$1,930. Checked on separate
-    # BTC 15m history Nov 5-13: 15-25c 47 tr 38% won +$23.32 ($100 +$1,782, 2s book +$10.32), Up and Down both positive.
-    Rule("BLS15", "BTC D-15LS2 15-25c", "BTC", 15, 2, "bn_d", 10, 15, 25, early=True, cap=10),
-    # Nov 14 (paper): LC5 + a second opinion. Same as live LC5, but the Binance-candle fair (Deribit vol) must ALSO be >= 5c above
-    # the ask. On LC5's own live trades Nov 13-14 the "both agree" half made +$15.93, the "TWAP only" half -$4.00. Needs a fair test.
-    Rule("LC5B", "ETH D5-LC both fairs", "ETH", 5, 2, "tw_d", 5, 30, 95, R=True, lc=True, cap=15, fair2="bn_d", gap2=5),
-    # (Nov 17: TR5, P5T, EBC5 and ELS5 removed - all lost clearly on paper; P5O replaced P5 live)
-    # (Nov 16: FB5, the ETH 5m follow-BTC long shot, removed - its profit was all Down bets in Saturday's selloff, lost every day since)
-    # Nov 15 (paper): ETH 15m follow-BTC, both fairs agree. When BTC jumps 2bp, buy the ETH 15m side in BTC's direction at 30-90c if
-    # the TWAP fair AND the Binance-candle fair (both our own vol, as in the worker's recorder) are >= 5c above the ask.
-    # Worker alts data Nov 13-15 (book 1s after, limit +10c): 68 trades, 76% won, +$15.80 at $1, +$1,219 at $100, positive Fri/Sat/Sun.
-    Rule("FB15B", "ETH 15m follow-BTC both fairs", "ETH", 15, 2, "tw_o", 5, 30, 90, cap=10, follow="BTC", fair2="bn_o", gap2=5),
-    # Nov 15 (paper) long-shot candidates from the deep search on real-time data (combo recorder Nov 13-15 + BTC recorder Nov 5-12).
-    # All limit +10c (never chase). Fair test starts when this file goes live.
-    # LS5H: BTC 5m, TWAP fair (Deribit vol) >= 10c above, 20-40c. Hist 24 tr 62% won +$14.40 · recent 21 tr 57% won +$15.65 (both sides)
-    Rule("LS5H", "BTC 5m LS high-win", "BTC", 5, 3, "tw_d", 10, 20, 40, cap=10),
-    # LS5O: BTC 5m, TWAP fair (own vol) >= 5c above, 10-40c. Hist 80 tr 48% +$27.10 · recent 134 tr 39% +$23.27. Needs speed (2s book ~0)
-    Rule("LS5O", "BTC 5m LS own-vol", "BTC", 5, 3, "tw_o", 5, 10, 40, cap=10),
-    # LS15O: same on BTC 15m. Hist 43 tr 49% +$29.69 · recent 60 tr 35% +$5.17. Not speed-sensitive
-    Rule("LS15O", "BTC 15m LS own-vol", "BTC", 15, 3, "tw_o", 5, 10, 40, cap=10),
-    # E15LA / E15LB: ETH 15m long shots on the Binance-candle fair (held on data after Sat 1:15pm). Read the ask at once (early=True),
-    # as in the recorder test. A: Deribit vol >= 10c, 10-30c (76 tr 34% +$28.04) · B: own vol >= 5c, 20-35c (111 tr 41% +$27.86)
-    Rule("E15LA", "ETH 15m LS Binance fair A", "ETH", 15, 2, "bn_d", 10, 10, 30, early=True, cap=10),
-    Rule("E15LB", "ETH 15m LS Binance fair B", "ETH", 15, 2, "bn_o", 5, 20, 35, early=True, cap=10),
-    # Nov 16 (paper): P5O = P5 with the fair built on OUR measured volatility instead of Deribit's. It adapts by itself: when BTC is
-    # wilder than options assume (real/Deribit vol 0.9x on Nov 5-12, 1.28x from Nov 13) it asks for more before buying.
-    # Nov 5-13: +$2,088 at $100 (P5 +$3,423) · Nov 13-15: +$1,066 (P5 -$374) · worst day -$257 (P5 -$557) · 10 of 12 days up.
-    Rule("P5O", "BTC Plain D5 own-vol", "BTC", 5, 3, "tw_o", 5, 30, 90, cap=40),
-    # Nov 16 (paper): EBC15 = the 15m sibling of EBC5 on the Binance fair with our vol. Recorder Nov 13-15: 117 tr, 67% won, +$27.05
-    # ($100 +$2,414), both halves, Up and Down · early2 Nov 1-4/12-13: 119 tr, 57% won at 45c, +$16.81, 5 of 6 days up.
-    Rule("EBC15", "ETH D15-BC own-vol", "ETH", 15, 2, "bn_o", 5, 30, 90, bc=1.0, early=True, cap=10),
-    # Nov 17 (paper): the LS5H long-shot recipe on 1h and 4h markets - fair (Deribit vol) >= 10c above, 20-40c, limit +10c.
-    # 1h settles on the Binance candle -> Binance fair; 4h settles on the Chainlink TWAP -> TWAP fair. Will fire rarely.
-    Rule("LS1HB", "BTC 1h LS high-win", "BTC", 60, 2, "tw_d", 10, 20, 40, early=True, cap=10),
-    Rule("LS1HE", "ETH 1h LS high-win", "ETH", 60, 2, "tw_d", 10, 20, 40, early=True, cap=10),
-    Rule("LS4HB", "BTC 4h LS high-win", "BTC", 240, 2, "tw_d", 10, 20, 40, early=True, cap=10),
-    Rule("LS4HE", "ETH 4h LS high-win", "ETH", 240, 2, "tw_d", 10, 20, 40, early=True, cap=10),
-    # Nov 17 (paper): own-volatility long shots for 1h and 4h, using our volatility over the market's own length
-    # (last 1 hour for 1h markets, last 4 hours for 4h) instead of Deribit's - the version that adapts to wild vs calm markets.
-    Rule("LV1HB", "BTC 1h LS long-vol", "BTC", 60, 2, "tw_l", 5, 10, 40, early=True, cap=10),
-    Rule("LV1HE", "ETH 1h LS long-vol", "ETH", 60, 2, "tw_l", 5, 10, 40, early=True, cap=10),
-    Rule("LV4HB", "BTC 4h LS long-vol", "BTC", 240, 2, "tw_l", 5, 10, 40, early=True, cap=10),
-    Rule("LV4HE", "ETH 4h LS long-vol", "ETH", 240, 2, "tw_l", 5, 10, 40, early=True, cap=10),
-    # ── Nov 19 (paper): the rules found on Nov 18. Numbers are from the data they were FOUND on, so expect less on paper. ──
-    # All limit +10c. "clean" = few or no earlier jumps the other way in this market (whipsaw markets are where the old rules lose).
-    # P5A: P5 with the fair that has been more accurate over the last 24h of settled markets (Deribit vol or our vol), clean moves only.
-    #      Nov 5-17: 556 tr, 76% won, +$47.84 at $1 (2s book), +$6,006 at $100, 11 of 13 days up (P5 +$23, P5O +$38 over the same days).
-    Rule("P5A", "BTC 5m adaptive clean", "BTC", 5, 3, "ad", 5, 30, 90, opp_max=1),
-    # P5D / L15A (added Nov 19 afternoon, paper): the adaptive fair without the clean check, and on the late 15m rule. Cautious price, $1:
-    #   plain D5:  Deribit vol +$38.81 then -$33.89 · our vol +$12.94 then +$11.52 · adaptive +$38.81 then +$5.57 (Nov 5-13, Nov 13-19)
-    #   D-15L:     our vol +$7.24 then +$10.50 · Deribit -$6.29 then +$19.75 · adaptive +$2.38 then +$25.69 (79% won, 7 of 7 days)
-    # Adaptive is never the best single week, but it avoids each fixed fair's bad week.
-    Rule("P5D", "BTC 5m adaptive plain", "BTC", 5, 3, "ad", 5, 30, 90),
-    Rule("L15A", "BTC 15m late adaptive", "BTC", 15, 3, "ad", 8, 20, 90, left_max=600),
-    # M5: BTC 5m near 50c. Own-vol TWAP fair >= 3c above, other exchanges confirm >= 0.5bp, NO earlier jump the other way.
-    #      Nov 5-12: 45 tr 78% won · Nov 13-17: 66 tr 79% won · +$19.50 at $1 (2s), +$2,344 at $100.
-    Rule("M5", "BTC 5m mid clean", "BTC", 5, 3, "tw_o", 3, 45, 65, lc_min=0.5, opp_max=0),
-    # LS5C: LS5O + first clean jump (first jump its way, at most one the other way). 80 tr, 57.5% won at ~30c, +$28.55 at $1 (2s).
-    Rule("LS5C", "BTC 5m LS first clean", "BTC", 5, 3, "tw_o", 5, 10, 40, same_max=0, opp_max=1),
-    # S15: BTC 15m. On 15m the FIRST jump is noise; the second push the same way (>=10s later, <=1 jump against) is the signal.
-    #      Binance fair (our vol) >= 5c above, 40-80c. Oct 29-Nov 17: 418 tr, 74% won, +$40 at $1 (2s), +$4,858 at $100, 3 periods.
-    Rule("S15", "BTC 15m second push", "BTC", 15, 3, "bn_o", 5, 40, 80, same_min=1, first_age=10, opp_max=1),
-    # LL15: BTC 15m late long shot. Jump toward the cheap side with <= 4.5 min left, 20-35c, no fair test.
-    #      Oct 29-Nov 17: 155 tr, 43% won at 27c, +$41.80 at $1 (2s), +$5,098 at $100, 3 periods.
-    Rule("LL15", "BTC 15m late long shot", "BTC", 15, 3, None, 0, 20, 35, left_max=270),
-    # E5S: ETH 5m. Jump >= 3bp and other exchanges follow >= 1bp within 0.5s, 30-95c, no fair test.
-    #      early2 Nov 1-13: 273 tr 66% · recorder Nov 13-17: 302 tr 76% won, +$30 at $1 (2s), +$2,211 at $100.
-    Rule("E5S", "ETH 5m strong confirm", "ETH", 5, 2, None, 0, 30, 95, bps_min=3, lc_min=1.0, early=True),
-    # (ELS5, the ETH 5m long shot added Nov 19, was removed Nov 20: 16 wins in 79 paper trades, 20% against ~45% in research.)
-    # LC5K: live LC5 exactly, plus the clean check (<= 1 earlier ETH jump the other way). Recorder Nov 13-18: LC5 +$1,081 at $100,
-    #      with the check +$2,250 on half the trades, 6 of 6 days up. Compare it with LC5 day by day.
-    Rule("LC5K", "ETH D5-LC clean", "ETH", 5, 2, "tw_d", 5, 30, 95, R=True, lc=True, cap=15, opp_max=1),
-    # E5A: ETH 5m high-win. Adaptive fair >= 10c above, others confirm, clean. Recorder Nov 13-18: 86 tr, 78% won, +$16.41 at $1 (2s).
-    Rule("E5A", "ETH 5m adaptive high-win", "ETH", 5, 2, "ad", 10, 30, 95, lc_min=0.1, opp_max=1, early=True),
-    # XC5 / XC15E (added Nov 19 evening, paper): the deep long shot. What separated cheap winners from cheap losers in the Nov 13-19
-    # recorder data: (1) other exchanges are already moving that side's way half a second after a Binance jump, (2) the OTHER coin's
-    # same side is still alive (25c+), and (3) the side is a real underdog, not a flash (not above 35c in the last 30s).
-    # Buying every 3-15c side lost ~25c per $1; with these three, cautious price, limit +3c:
-    #   BTC 5m (2bp jumps toward the side): 154 tr, 35 wins (23%) at ~10c, +$62 at $1, +$3,261 at $100, 6 of 7 days, all 3 periods up.
-    #   ETH 15m: 116 tr, 19 wins (16%), +$13 at $1, -$250 at $100: weak, watch only.
-    # Found and checked on the same 7 days, so the fair test starts when this goes live. Only ~45% of BTC signals can be filled.
-    Rule("XC5", "BTC 5m deep LS cross-coin", "BTC", 5, 2, None, 0, 3, 15, lc_min=0.3, xask_min=25, cheap_age=30, cap=3, early=True),
-    # (XC15E removed Nov 22: 2 wins in 39 paper trades, 5% against 16% in research.)
-    # R15: ETH 15m early reversal. In the first 3 minutes buy the side the jump went AGAINST when it is 20-60c, its ask fell >= 3c
-    #      in the last 30-90s and the Binance fair (our vol) still puts it >= 5c above the ask. Low win rate, big payoff.
-    #      Tracker Oct 3-Nov 5: 915 tr 35% won +$9,880 at $100 · recorder Nov 13-18 (never searched): 77 tr 51% won, +$29.91 at $1.
-    Rule("R15", "ETH 15m early reversal", "ETH", 15, 2, "bn_o", 5, 20, 60, fade=True, fmax=50, left_min=720, left_max=876,
-         dip=(30, 90, 3), early=True),
-    Rule("R15C", "ETH 15m early reversal 40-60c", "ETH", 15, 2, "bn_o", 5, 40, 60, fade=True, fmax=50, left_min=720, left_max=876,
-         dip=(30, 90, 3), early=True),
-    # The 1h / 4h rules below were found on Aug-Oct tracker data and were FLAT on the recorder's Nov 13-17 (few trades): watch only.
-    # L1H: BTC 1h, minutes 30-50, the side that is ahead, long-vol fair >= 5c above now and at the previous look 45-150s ago.
-    Rule("L1H", "BTC 1h leader underpriced", "BTC", 60, 2, "tw_l", 5, 20, 80, fmin=50, left_min=600, left_max=1800,
-         persist=(45, 150), early=True),
-    # D4H: BTC 4h favourite dip. Leader at 75-95c, its ask fell >= 3c over the last 6-12 min, long-vol fair still >= 3c above.
-    Rule("D4H", "BTC 4h favourite dip", "BTC", 240, 2, "tw_l", 3, 75, 95, fmin=50, dip=(360, 720, 3), early=True),
-    # F4H: ETH 4h steady favourite. Leader at 75-95c, ask moved < 3c over the last 6-12 min, long-vol fair >= 8c above.
-    Rule("F4H", "ETH 4h steady favourite", "ETH", 240, 2, "tw_l", 8, 75, 95, fmin=50, flat=(360, 720, 3), early=True),
-    # Nov 28 (paper): S1 on the 4h markets. Buy the side that is far ahead: ask 85-97c, own-vol fair >= 98, 24-96 min left,
-    # first signal per market. Recorder Nov 13-28 (cautious): 87 tr, 0 lost, +$3.14 at $1, +$294 at $100, up 16 of 16 days.
-    # Aug 19-Oct 18 history (5 coins, same idea measured as a 2.5x lead): 244 tr, 0 lost. Pays ~3c per $1; a loss costs ~30 wins.
-    Rule("S4B", "BTC 4h S1 far ahead", "BTC", 240, 2, "tw_o", 1, 85, 97, fmin=97.99, left_min=1440, left_max=5760, early=True, cap=2),
-    Rule("S4E", "ETH 4h S1 far ahead", "ETH", 240, 2, "tw_o", 1, 85, 97, fmin=97.99, left_min=1440, left_max=5760, early=True, cap=2),
-    # Nov 29 (paper): S1 on 15m / 5m. Buy the jump side when it is far ahead and BOTH TWAP fairs (Deribit vol AND own vol)
-    # agree it is nearly certain. One fair alone failed: the standard fair lost 6 of 103 on Oct 29-Nov 15, the own-vol fair
-    # lost 5 on Nov 13-28. Both together (cautious pricing, $100):
-    #   S15B BTC 15m, both >= 99, 5-10 min left: Oct 29-Nov 15 42 tr 0 lost +$110 · Nov 13-28 53 tr 0 lost +$103
-    #   S15E ETH 15m, both >= 98, 2-10 min left: Nov 13-28 77 tr 0 lost +$144 (picked from many settings, not confirmed)
-    #   S5E  ETH 5m,  both >= 99, 60-120s left:  Nov 13-28 31 tr 0 lost +$53  (picked from many settings, not confirmed)
-    Rule("S15B", "BTC 15m S1 both fairs", "BTC", 15, 3, "tw_d", 1, 85, 97, fmin=98.99, fair2="tw_o", fmin2=98.99, left_min=300, left_max=600, early=True, cap=2),
-    Rule("S15E", "ETH 15m S1 both fairs", "ETH", 15, 2, "tw_d", 1, 85, 97, fmin=97.99, fair2="tw_o", fmin2=97.99, left_min=120, left_max=600, early=True, cap=2),
-    Rule("S5E", "ETH 5m S1 both fairs", "ETH", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fair2="tw_o", fmin2=98.99, left_min=60, left_max=120, early=True, cap=2),
-    # Nov 29 (paper): the same idea with ALL FOUR fairs agreeing (TWAP + Binance, Deribit vol + own vol). Recorder Nov 13-28,
-    # cautious pricing, $100. This was the steadiest version: on 15m it had no losses at 98, 99 and 99.5, in both time windows.
-    #   A15B BTC 15m all four >= 98, 2-10 min left, ask 85-98: 161 tr 0 lost +$264, up 16 of 16 days
-    #   A15E ETH 15m same:                                      86 tr 0 lost +$114, up 15 of 15 days
-    #   A5B  BTC 5m  all four >= 99, 1-4 min left, ask 85-97:   32 tr 0 lost +$59   (at >= 98 it lost 2 - less steady)
-    #   A5E  ETH 5m  same:                                      19 tr 0 lost +$48
-    # Not checked on older data (the old recorder did not store the Binance fairs).
-    Rule("A15B", "BTC 15m S1 all four fairs", "BTC", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
-    Rule("A15E", "ETH 15m S1 all four fairs", "ETH", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
-    Rule("A5B", "BTC 5m S1 all four fairs", "BTC", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=210, early=True, cap=2),
-    Rule("A5E", "ETH 5m S1 all four fairs", "ETH", 5, 2, "tw_d", 1, 85, 97, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=210, early=True, cap=2),
+    # Dec 3: trimmed to the rules still being tested. Every older rule was removed (their past trades stay in the database, and
+    # the full list is in combo_before_prune.py). Kept: steady leader (H*), 1h/4h far ahead (A1*, A4*), the strict 1h/4h
+    # comparisons (T1*, T4*) and the SOL / XRP rules.
     # Nov 29 (paper): all-four-fairs on the 1-hour and 4-hour markets too (recorder, cautious pricing, $100):
     #   A1B BTC 1h all four >= 97, 6-45 min left, ask 85-98: 60 tr 0 lost +$110 in 12 days · A1E ETH: 50 tr 0 lost +$80
     #   A4B BTC 4h all four >= 95, 24-96 min left, ask 85-98: 39 tr 0 lost +$70 in 16 days · A4E ETH: 42 tr 0 lost +$72
@@ -258,27 +122,6 @@ RULES = [
     Rule("A4X", "XRP 4h S1 2.5x, all four", "XRP", 240, 2, "tw_d", 0, 85, 98, fmin=99.37, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
     Rule("T15X", "XRP 15m S1 3.5x, all four", "XRP", 15, 2, "tw_d", 0, 85, 98, fmin=99.97, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
     Rule("A15X", "XRP 15m S1 all four >= 99", "XRP", 15, 2, "tw_d", 0, 85, 98, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
-    # Nov 29 (paper): the same "all four fairs agree" idea on the cheap side. BTC 15m, 2-10 min left, our side asks 10-45c and
-    # ALL four fairs say it is worth at least 10c more. Few trades (about 1 a day): Nov 13-28 19 tr, 53% won, +$7.64 at $1,
-    # +$698 at $100. A two-fair version on Oct 29-Nov 12 made +$15 at $1 over 130 tr, but two fairs alone lost on Nov 13-28.
-    # A candidate only - far too few trades to trust yet.
-    Rule("U15B", "BTC 15m underpriced, all four fairs", "BTC", 15, 2, "tw_d", 10, 10, 45, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=120, left_max=600, early=True, cap=5),
-    # Nov 29 (paper): the A rules the other way round - the jump went AGAINST the leader, and all four fairs still put the
-    # leader at >= 99. No losses in either period (BTC 15m: 41 tr Oct 29-Nov 12 with two fairs, 64 tr Nov 13-28; BTC 5m: 20 and
-    # 43; ETH 15m 21; ETH 5m 27). At >= 98 it lost one trade in each period, so 99 is the floor. Mostly the same markets as the
-    # A rules (only about $3 a day at $100 comes from markets the A rules did not trade).
-    Rule("AD15B", "BTC 15m leader after a dip, all four", "BTC", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
-    Rule("AD15E", "ETH 15m leader after a dip, all four", "ETH", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=120, left_max=600, early=True, cap=2),
-    Rule("AD5B", "BTC 5m leader after a dip, all four", "BTC", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=210, early=True, cap=2),
-    Rule("AD5E", "ETH 5m leader after a dip, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=98.99, fall=("tw_o", "bn_d", "bn_o"), left_min=60, left_max=210, early=True, cap=2),
-    # Nov 29 (paper): underpriced leader on 5m. All four fairs put the leader at >= 98 AND the ask is at least 3c below every one
-    # of them (so we pay about 95c, not 98c). BTC: 47 tr 0 lost on Oct 29-Nov 12 (two fairs), 39 tr 0 lost on Nov 13-28, about
-    # $11 a day at $100 in both. ETH 5m: 23 tr 0 lost (Nov 13-28 only). Fragile: a 2c gap lost 2 trades and fairs >= 97 lost too,
-    # so keep 98 and 3c exactly. About 60% of these markets are also traded by the A / AD rules.
-    Rule("G5B", "BTC 5m underpriced leader", "BTC", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
-    Rule("G5BD", "BTC 5m underpriced leader after a dip", "BTC", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
-    Rule("G5E", "ETH 5m underpriced leader", "ETH", 5, 2, "tw_d", 3, 60, 97, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
-    Rule("G5ED", "ETH 5m underpriced leader after a dip", "ETH", 5, 2, "tw_d", 3, 60, 97, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=60, left_max=210, early=True, cap=2),
     # Dec 2 (paper): STEADY leader. After two losses in two days (ETH 5m Dec 1, BTC 15m Dec 2) I looked at all 13 losing
     # markets among far-ahead signals since Nov 13: in 12 of them the lead was under 45 seconds old when we bought (a violent
     # move that then reversed). These rules buy only when all four fairs have had our side at >= 90 for at least 60 seconds.
@@ -298,9 +141,7 @@ RULE = {r.code: r for r in RULES}
 # Dec 1: the far-ahead rules are one idea seen from several angles, and several of them often fire in the same market.
 # On Dec 1 four of them bought one ETH 5m market that lost (-$400 on paper at $100 instead of -$100). LIVE: only the first
 # rule of this group to fire in a market may buy it. Paper is unchanged - every rule still logs its own paper trade.
-FAR_GROUP = {"A15B", "A15E", "A5B", "A5E", "A1B", "A1E", "A4B", "A4E", "AD15B", "AD15E", "AD5B", "AD5E", "G5B", "G5BD", "G5E", "G5ED",
-             "S15B", "S15E", "S5E", "S4B", "S4E", "T1B", "T1E", "T4B", "T4E", "A4S", "A4X", "T15S", "T15X", "A15S", "A15X",
-             "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED"}
+FAR_GROUP = {"A15S", "A15X", "A1B", "A1E", "A4B", "A4E", "A4S", "A4X", "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED", "T15S", "T15X", "T1B", "T1E", "T4B", "T4E"}
 for _r in RULES:
     _r.grp = "far" if _r.code in FAR_GROUP else None
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
