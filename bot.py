@@ -103,6 +103,14 @@ RULES = [
     Rule("A1E", "ETH 1h S1 all four fairs", "ETH", 60, 2, "tw_d", 0, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), left_min=360, left_max=2700, early=True, cap=2),
     Rule("A4B", "BTC 4h S1 all four fairs", "BTC", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
     Rule("A4E", "ETH 4h S1 all four fairs", "ETH", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), left_min=1440, left_max=5760, early=True, cap=2),
+    # Dec 4 (paper): A1B lost its first live trade (BTC 1h, bought Up at 98c with the lowest fair at 97.7, BTC then fell 2% in
+    # ten minutes). Same rules but ALL FOUR fairs must be at least 0.5c above the price we pay - never pay more than our own
+    # numbers say. Recorder Nov 13 - Dec 4, cautious pricing, $100: 1h 107 markets 0 lost +$277 (A1 as is: 164, 1 lost, +$232),
+    # 4h 61 markets 0 lost +$154 (A4 as is: 104, 0 lost, +$214). Found after the loss - fair test counts from Dec 4 03:10 ET.
+    Rule("E1B", "BTC 1h all four fairs, 0.5c under fair", "BTC", 60, 2, "tw_d", 0.5, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=360, left_max=2700, early=True, cap=2),
+    Rule("E1E", "ETH 1h all four fairs, 0.5c under fair", "ETH", 60, 2, "tw_d", 0.5, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=360, left_max=2700, early=True, cap=2),
+    Rule("E4B", "BTC 4h all four fairs, 0.5c under fair", "BTC", 240, 2, "tw_d", 0.5, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=1440, left_max=5760, early=True, cap=2),
+    Rule("E4E", "ETH 4h all four fairs, 0.5c under fair", "ETH", 240, 2, "tw_d", 0.5, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), fall_gap=True, left_min=1440, left_max=5760, early=True, cap=2),
     # Nov 30 (paper): the ORIGINAL strict S1 next to the looser A1 / A4 rules, to compare. All four fairs must put the leader
     # at 3x the expected move on 1h (fair > 99.86) and 2.5x on 4h (fair > 99.37). On Aug-Oct history the strict levels had no
     # losses (1h at 3.5x: 141 trades, 4h at 2.5x: 225 trades, 7 coins) while the looser A1 level lost 11 of 386. Rare: ~1 a day.
@@ -141,7 +149,7 @@ RULE = {r.code: r for r in RULES}
 # Dec 1: the far-ahead rules are one idea seen from several angles, and several of them often fire in the same market.
 # On Dec 1 four of them bought one ETH 5m market that lost (-$400 on paper at $100 instead of -$100). LIVE: only the first
 # rule of this group to fire in a market may buy it. Paper is unchanged - every rule still logs its own paper trade.
-FAR_GROUP = {"A15S", "A15X", "A1B", "A1E", "A4B", "A4E", "A4S", "A4X", "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED", "T15S", "T15X", "T1B", "T1E", "T4B", "T4E"}
+FAR_GROUP = {"E1B", "E1E", "E4B", "E4E", "A15S", "A15X", "A1B", "A1E", "A4B", "A4E", "A4S", "A4X", "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED", "T15S", "T15X", "T1B", "T1E", "T4B", "T4E"}
 for _r in RULES:
     _r.grp = "far" if _r.code in FAR_GROUP else None
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
