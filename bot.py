@@ -761,9 +761,12 @@ def binance_book_worker(venue):
         if not a:
             return
         now = time.time()
-        p = (float(d["b"]) + float(d["a"])) / 2
         if venue == "fut" and d.get("E"):
             st["fut_lag"] = round(now - float(d["E"]) / 1000, 3)     # our clock minus Binance's (network delay + clock offset)
+            if st["fut_lag"] > 2.0:                                  # Dec 5: in a wild market the futures feed fell 42 s behind and kept dropping.
+                st["fut_old"] = st.get("fut_old", 0) + 1             # An old price is worse than none: throw it away unread so the feed catches up.
+                return
+        p = (float(d["b"]) + float(d["a"])) / 2
         _push(a, venue, p, now, every=0.02)
         if venue == "vis" and (not px1s[a] or now - px1s[a][-1][0] >= 1):
             px1s[a].append((now, p))
@@ -2260,6 +2263,7 @@ def status_text():
              f"cash: {'$%.2f' % st['balance'] if st['balance'] is not None else 'unknown (no key)'} · open live trades {op['n']} (${op['c']:.2f}) · today live {money(td['s'])} ({td['n']} settled)",
              f"jumps seen: {st['moves3']} BTC 3bp · {st['moves2']} 2bp · signals {st['signals']} · markets {len(markets)} · PM data {now - st['pm_msg']:.0f}s old"
              + (f" · clock vs Binance {st['fut_lag']:+.3f}s" if st.get("fut_lag") is not None else "")
+             + (f" · old futures prices thrown away {st['fut_old']}" if st.get("fut_old") else "")
              + f" · book reconnects {st.get('pm_drops', 0)}"]
     for a in ASSETS:
         lines.append(f"{a}: binance {age(a, 'vis')}/{age(a, 'spot')}/{age(a, 'fut')} · others " + " ".join(f"{v} {age(a, v)}" for v in LEAD_V)
