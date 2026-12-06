@@ -73,7 +73,8 @@ class Rule:
     def __init__(self, code, name, asset, tf, trig, fair, gap, lo, hi, hi_incl=True, R=False, left_max=None, left_min=None,
                  conf=None, trol=False, lc=False, cap=10, live=False, bc=None, early=False, fair2=None, gap2=None, follow=None,
                  lc_min=None, opp_max=None, same_min=None, same_max=None, first_age=None, bps_min=None,
-                 fade=False, fmin=None, fmax=None, fmin2=None, fall=None, fall_gap=False, held=None, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None):
+                 fade=False, fmin=None, fmax=None, fmin2=None, fall=None, fall_gap=False, held=None, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None,
+                 vol=None, heat=None, either=False):
         # Nov 19 additions (all optional, None/False = not used, so the older rules behave exactly as before):
         #   fair=None      no fair-price test at all · fair="ad" = whichever TWAP fair (Deribit vol / our vol) scored better lately
         #   lc_min         other exchanges must move >= this many bp our way in the 0.5s after the jump (no R check)
@@ -87,6 +88,9 @@ class Rule:
         #   persist        (min_age, max_age): the fair gap must also have been there at the previous look that long ago
         #   xask_min       the OTHER coin's same side (same market window) must be priced at least this high right now
         #   cheap_age      our side must not have been above 35c at any jump in the last N seconds (a real underdog, not a flash)
+        #   vol / heat     (Dec 6) market state from BTC's 5-second moves: vol = allowed levels of the last hour ("calm", "normal",
+        #                  "violent", "extreme"); heat = allowed states of last 15 min vs last 2 h ("calming", "steady", "heating")
+        #   either         buy whichever side's ask is inside lo..hi (the jump's side first), not only the jump's side
         self.__dict__.update(locals())
         del self.__dict__["self"]
 
@@ -114,6 +118,21 @@ RULES = [
     Rule("K1E", "ETH 1h steady leader (3 min), all four", "ETH", 60, 2, "tw_d", 0, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), held=180, left_min=360, left_max=2700, early=True, cap=2),
     Rule("K4B", "BTC 4h steady leader (3 min), all four", "BTC", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), held=180, left_min=1440, left_max=5760, early=True, cap=2),
     Rule("K4E", "ETH 4h steady leader (3 min), all four", "ETH", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), held=180, left_min=1440, left_max=5760, early=True, cap=2),
+    # Dec 6 (paper): five market-state patterns. Found by testing 1,930 factor patterns on the recorder (Nov 13 - Dec 4, BTC + ETH,
+    # cautious price): these were the only five in profit in each third of the period. Against Aug 19 - Oct 18 (rough data, one
+    # price a minute): N1 FAILED there (-$17.50 per $100, same as buying blind), N2 too few trades, N3 mixed (-$1.66 to +$0.98),
+    # N4 could not be tested (no jump data), N5 held weakly (+$1.49, 194 trades). None is proven - on paper so the fair test
+    # starts from the Dec 6 upload. No fair test: the pattern is price band + market state (+ time left / jump side).
+    Rule("N1B", "BTC 15m 21-35c, calm + steady", "BTC", 15, 2, None, 0, 20, 34, either=True, vol=("calm",), heat=("steady",), early=True, cap=2),
+    Rule("N1E", "ETH 15m 21-35c, calm + steady", "ETH", 15, 2, None, 0, 20, 34, either=True, vol=("calm",), heat=("steady",), early=True, cap=2),
+    Rule("N2B", "BTC 5m 66-80c, violent + calming", "BTC", 5, 2, None, 0, 65, 79, either=True, vol=("violent",), heat=("calming",), early=True, cap=2),
+    Rule("N2E", "ETH 5m 66-80c, violent + calming", "ETH", 5, 2, None, 0, 65, 79, either=True, vol=("violent",), heat=("calming",), early=True, cap=2),
+    Rule("N3B", "BTC 5m 81-98c, normal + heating up", "BTC", 5, 2, None, 0, 80, 97, either=True, vol=("normal",), heat=("heating",), early=True, cap=2),
+    Rule("N3E", "ETH 5m 81-98c, normal + heating up", "ETH", 5, 2, None, 0, 80, 97, either=True, vol=("normal",), heat=("heating",), early=True, cap=2),
+    Rule("N4B", "BTC 5m 51-65c with the jump, heating up", "BTC", 5, 2, None, 0, 50, 64, heat=("heating",), early=True, cap=2),
+    Rule("N4E", "ETH 5m 51-65c with the jump, heating up", "ETH", 5, 2, None, 0, 50, 64, heat=("heating",), early=True, cap=2),
+    Rule("N5B", "BTC 5m 81-98c first third, heating up", "BTC", 5, 2, None, 0, 80, 97, either=True, heat=("heating",), left_min=200, early=True, cap=2),
+    Rule("N5E", "ETH 5m 81-98c first third, heating up", "ETH", 5, 2, None, 0, 80, 97, either=True, heat=("heating",), left_min=200, early=True, cap=2),
     # Nov 30 (paper): the ORIGINAL strict S1 next to the looser A1 / A4 rules, to compare. All four fairs must put the leader
     # at 3x the expected move on 1h (fair > 99.86) and 2.5x on 4h (fair > 99.37). On Aug-Oct history the strict levels had no
     # losses (1h at 3.5x: 141 trades, 4h at 2.5x: 225 trades, 7 coins) while the looser A1 level lost 11 of 386. Rare: ~1 a day.
@@ -165,6 +184,7 @@ CHEAP_PX = 35.0                               # cheap_age: "was it above this pr
 lock = threading.RLock()
 px = {a: {} for a in ASSETS}                 # px[asset][venue] = deque((t, mid))
 px1s = {a: deque(maxlen=4000) for a in ASSETS}
+px5s = {a: deque(maxlen=1500) for a in ASSETS}          # one Binance price every 5 s, 2 h back: market state (vol / heat) for the N rules
 px60 = {a: deque(maxlen=720) for a in ASSETS}           # one Binance price a minute, 12h back: long-window volatility for 1h / 4h markets
 cl = {a: deque(maxlen=20000) for a in ASSETS}          # (chainlink_ts, received_ts, value)
 cl_real = {a: [0.0, 0.0] for a in ASSETS}              # [when the last REAL Chainlink price arrived, its Chainlink timestamp]
@@ -513,6 +533,39 @@ def v3_allowance():
         return None
 
 
+VOL_CUTS = (1.44, 2.70, 5.39)      # bp: BTC's 5-second moves over the last hour. Quartile / 75% / 95% of Nov 13 - Dec 4
+_mstate = {"t": 0, "v": None}
+
+
+def market_state(now=None):
+    """(vol level, heat, rv1h bp, heat ratio) from BTC's 5-second prices, or None until enough history (about 85 min after a restart).
+    Same definitions as the Dec 6 research: rv = root-mean-square of 5 s log moves; heat = rv(15 min) / rv(2 h)."""
+    now = now or time.time()
+    if now - _mstate["t"] < 5:
+        return _mstate["v"]
+    _mstate["t"] = now
+    try:
+        q = list(px5s["BTC"])
+        pts = [(t, p) for t, p in q if now - t <= 7200 and p > 0]
+        r = [(t1, math.log(p1 / p0)) for (t0_, p0), (t1, p1) in zip(pts, pts[1:]) if t1 - t0_ <= 12]
+
+        def rms(win, need):
+            x = [v * v for t, v in r if now - t <= win]
+            return math.sqrt(sum(x) / len(x)) * 1e4 if len(x) >= need else None
+        r1, r15, r2 = rms(3600, 500), rms(900, 120), rms(7200, 1000)
+        if r1 is None or r15 is None or r2 is None or r2 <= 0:
+            _mstate["v"] = None
+            return None
+        vol = "calm" if r1 < VOL_CUTS[0] else "normal" if r1 < VOL_CUTS[1] else "violent" if r1 < VOL_CUTS[2] else "extreme"
+        h = r15 / r2
+        heat = "calming" if h < 0.7 else "steady" if h <= 1.5 else "heating"
+        _mstate["v"] = (vol, heat, round(r1, 2), round(h, 2))
+    except Exception as e:
+        _err("market_state", e)
+        _mstate["v"] = None
+    return _mstate["v"]
+
+
 warmed = set()
 
 
@@ -770,6 +823,8 @@ def binance_book_worker(venue):
         _push(a, venue, p, now, every=0.02)
         if venue == "vis" and (not px1s[a] or now - px1s[a][-1][0] >= 1):
             px1s[a].append((now, p))
+            if not px5s[a] or now - px5s[a][-1][0] >= 5:
+                px5s[a].append((now, p))
             if not px60[a] or now - px60[a][-1][0] >= 60:
                 px60[a].append((now, p))
         check_trigger(a, venue, now)
@@ -1396,7 +1451,19 @@ def eval_market(a, tf, o, m, up, t0, feed, bps, fu, m10, m2, rules, delay):
                 continue
             if r.bps_min is not None and abs(bps) < r.bps_min:
                 continue
+            if r.vol or r.heat:                        # Dec 6: market-state rules
+                ms = market_state(t0)
+                if ms is None or (r.vol and ms[0] not in r.vol) or (r.heat and ms[1] not in r.heat):
+                    continue
             rup = (not up) if r.fade else up           # fade rules buy the side the jump went against
+            if r.either:                               # buy whichever side is priced inside the band, the jump's side first
+                for cand in (up, not up):
+                    sa_ = side_ask(cand)
+                    if sa_ is not None and in_range(r, sa_[0]):
+                        rup = cand
+                        break
+                else:
+                    continue
             fk = AD.get((a, tf), {}).get("pick", AD_DEFAULT) if r.fair == "ad" else r.fair
             tested = fk is not None
             if not tested:                             # no fair test: still store a fair for the record
@@ -2277,6 +2344,8 @@ def status_text():
     j1 = sum(1 for (ts, f) in list(FT) if now - 3600 <= ts <= now)
     lines.append("road: " + " | ".join(rd) + f" | BTC 3bp jumps last hour {j1}  (above 1.0x = wilder than the Deribit fair assumes)")
     qh, hh, cr = quiet_hours(), quiet_hours("half_hours"), rule_loss_cap()
+    ms = market_state()
+    lines.append("market state (BTC): " + ("%s, %s · last hour %.2fbp · 15min/2h %.2fx" % ms if ms else "not enough price history yet (needs about 85 min after a restart)"))
     lines.append("quiet hours (5m rules paper-only): " + (f"{qh[0]}:00-{qh[1]}:00 Toronto" if qh else "off") +
                  " · half hours (5m rules half stake): " + (f"{hh[0]}:00-{hh[1]}:00" if hh else "off") +
                  " · per-rule daily loss limit: " + (f"${cr:g}" if cr > 0 else "off")
