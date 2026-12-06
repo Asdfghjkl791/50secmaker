@@ -2792,7 +2792,10 @@ def main():
                kv_worker, risk_worker, keepalive_worker, ad_worker]
     for fn in workers:
         threading.Thread(target=fn, daemon=True, name=fn.__name__).start()
-    for v in ("vis", "spot", "fut"):
+    # Dec 6: the Binance futures feed is OFF unless FUT_FEED=1. In busy markets it sent more than the bot could read (1.78 million
+    # late prices thrown away in 52 minutes) and no current rule uses it: fairs read the "vis" feed, rules are checked on 2bp
+    # jumps (which never counted futures), and BTC 3bp jumps are still seen by the two spot feeds.
+    for v in ("vis", "spot") + (("fut",) if os.environ.get("FUT_FEED") == "1" else ()):
         threading.Thread(target=binance_book_worker, args=(v,), daemon=True).start()
     for v in ("bybit", "okx", "hl", "kraken", "bitstamp", "coinbase"):
         threading.Thread(target=lead_worker, args=(v,), daemon=True).start()
