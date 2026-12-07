@@ -300,6 +300,11 @@ def kv_get(k, d=None):
     return v if v is not None else d
 
 
+def multi_on():
+    """Dec 7: /multi on lets every live rule buy a market (both versions of a rule, e.g. H15B and H15BD). Off = one buy per market."""
+    return kv_get("multi_buy", "0") == "1"
+
+
 def kv_set(k, v):
     dbx("INSERT OR REPLACE INTO kv (k, v) VALUES (?,?)", (k, str(v)))
     _kvc[k] = (time.time(), str(v))
@@ -1930,7 +1935,7 @@ def decide(r, c):
                         why = f"paused in this market: another live rule already holds {held}"
                         opp_blocked = True
             gk_, mine_g = mk_ + (getattr(r, "grp", None),), False
-            if not why and gk_[3]:                 # Dec 1: one live buy per market for the far-ahead family
+            if not why and gk_[3] and not multi_on():   # Dec 1: one live buy per market for the far-ahead family (/multi on: off)
                 with dlock:
                     first_code = LIVE_GRP.get(gk_)
                     if first_code is None:
@@ -2344,6 +2349,7 @@ def status_text():
     j1 = sum(1 for (ts, f) in list(FT) if now - 3600 <= ts <= now)
     lines.append("road: " + " | ".join(rd) + f" | BTC 3bp jumps last hour {j1}  (above 1.0x = wilder than the Deribit fair assumes)")
     qh, hh, cr = quiet_hours(), quiet_hours("half_hours"), rule_loss_cap()
+    lines.append("buys per market: " + ("MULTIPLE (/multi off to change)" if multi_on() else "one (/multi on to change)"))
     ms = market_state()
     lines.append("market state (BTC): " + ("%s, %s · last hour %.2fbp · 15min/2h %.2fx" % ms if ms else "not enough price history yet (needs about 85 min after a restart)"))
     lines.append("quiet hours (5m rules paper-only): " + (f"{qh[0]}:00-{qh[1]}:00 Toronto" if qh else "off") +
@@ -2621,6 +2627,12 @@ def handle(text):
                    f"(it keeps trading on paper). The overall daily stop ${DAILY_LOSS:g} still applies.")
             except ValueError:
                 tg("use a number, like /rulestop 8")
+    elif cmd == "/multi":
+        if args and args[0].lower() in ("on", "off"):
+            kv_set("multi_buy", "1" if args[0].lower() == "on" else "0")
+        tg("multiple buys per market " + ("ON: every live rule buys when it fires, so two rules can buy the same market (a loss there costs two stakes)"
+                                          if multi_on() else "OFF: one live buy per market (the first rule to fire buys, the others stay on paper)")
+           + "\n/multi on | /multi off")
     elif cmd == "/oppblock":
         if args and args[0].lower() in ("on", "off"):
             kv_set("opp_block", "1" if args[0].lower() == "on" else "0")
