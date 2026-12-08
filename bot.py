@@ -74,7 +74,7 @@ class Rule:
                  conf=None, trol=False, lc=False, cap=10, live=False, bc=None, early=False, fair2=None, gap2=None, follow=None,
                  lc_min=None, opp_max=None, same_min=None, same_max=None, first_age=None, bps_min=None,
                  fade=False, fmin=None, fmax=None, fmin2=None, fall=None, fall_gap=False, held=None, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None,
-                 vol=None, heat=None, either=False):
+                 vol=None, heat=None, either=False, held75=None):
         # Nov 19 additions (all optional, None/False = not used, so the older rules behave exactly as before):
         #   fair=None      no fair-price test at all · fair="ad" = whichever TWAP fair (Deribit vol / our vol) scored better lately
         #   lc_min         other exchanges must move >= this many bp our way in the 0.5s after the jump (no R check)
@@ -91,6 +91,7 @@ class Rule:
         #   vol / heat     (Dec 6) market state from BTC's 5-second moves: vol = allowed levels of the last hour ("calm", "normal",
         #                  "violent", "extreme"); heat = allowed states of last 15 min vs last 2 h ("calming", "steady", "heating")
         #   either         buy whichever side's ask is inside lo..hi (the jump's side first), not only the jump's side
+        #   held75         (Dec 8) all four fairs must also have had our side at >= 75 for at least N seconds (an established leader)
         self.__dict__.update(locals())
         del self.__dict__["self"]
 
@@ -118,21 +119,15 @@ RULES = [
     Rule("K1E", "ETH 1h steady leader (3 min), all four", "ETH", 60, 2, "tw_d", 0, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), held=180, left_min=360, left_max=2700, early=True, cap=2),
     Rule("K4B", "BTC 4h steady leader (3 min), all four", "BTC", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), held=180, left_min=1440, left_max=5760, early=True, cap=2),
     Rule("K4E", "ETH 4h steady leader (3 min), all four", "ETH", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), held=180, left_min=1440, left_max=5760, early=True, cap=2),
-    # Dec 6 (paper): five market-state patterns. Found by testing 1,930 factor patterns on the recorder (Nov 13 - Dec 4, BTC + ETH,
-    # cautious price): these were the only five in profit in each third of the period. Against Aug 19 - Oct 18 (rough data, one
-    # price a minute): N1 FAILED there (-$17.50 per $100, same as buying blind), N2 too few trades, N3 mixed (-$1.66 to +$0.98),
-    # N4 could not be tested (no jump data), N5 held weakly (+$1.49, 194 trades). None is proven - on paper so the fair test
-    # starts from the Dec 6 upload. No fair test: the pattern is price band + market state (+ time left / jump side).
-    Rule("N1B", "BTC 15m 21-35c, calm + steady", "BTC", 15, 2, None, 0, 20, 34, either=True, vol=("calm",), heat=("steady",), early=True, cap=2),
-    Rule("N1E", "ETH 15m 21-35c, calm + steady", "ETH", 15, 2, None, 0, 20, 34, either=True, vol=("calm",), heat=("steady",), early=True, cap=2),
-    Rule("N2B", "BTC 5m 66-80c, violent + calming", "BTC", 5, 2, None, 0, 65, 79, either=True, vol=("violent",), heat=("calming",), early=True, cap=2),
-    Rule("N2E", "ETH 5m 66-80c, violent + calming", "ETH", 5, 2, None, 0, 65, 79, either=True, vol=("violent",), heat=("calming",), early=True, cap=2),
-    Rule("N3B", "BTC 5m 81-98c, normal + heating up", "BTC", 5, 2, None, 0, 80, 97, either=True, vol=("normal",), heat=("heating",), early=True, cap=2),
-    Rule("N3E", "ETH 5m 81-98c, normal + heating up", "ETH", 5, 2, None, 0, 80, 97, either=True, vol=("normal",), heat=("heating",), early=True, cap=2),
-    Rule("N4B", "BTC 5m 51-65c with the jump, heating up", "BTC", 5, 2, None, 0, 50, 64, heat=("heating",), early=True, cap=2),
-    Rule("N4E", "ETH 5m 51-65c with the jump, heating up", "ETH", 5, 2, None, 0, 50, 64, heat=("heating",), early=True, cap=2),
-    Rule("N5B", "BTC 5m 81-98c first third, heating up", "BTC", 5, 2, None, 0, 80, 97, either=True, heat=("heating",), left_min=200, early=True, cap=2),
-    Rule("N5E", "ETH 5m 81-98c first third, heating up", "ETH", 5, 2, None, 0, 80, 97, either=True, heat=("heating",), left_min=200, early=True, cap=2),
+    # Dec 8 (paper): K1B lost its first live trade on Dec 7 (BTC 9-10 pm: Up went from a 65c favourite to 97c in eight minutes,
+    # the bot bought at the top, BTC gave it all back). Same as K, plus the leader must have been a FAVOURITE (all four fairs >= 75)
+    # for 10 minutes before the buy - an established leader, not one that just formed. Recorder Nov 13 - Dec 7, $100:
+    # 215 markets 0 lost +$354 (K as is: 253, 1 lost, +$335; before Dec 4 +$302 vs K +$368). Chosen after the loss - fair test
+    # counts from the Dec 8 upload. (The Dec 6 N rules were removed here: about -$1,130 at $100 in their first two days.)
+    Rule("L1B", "BTC 1h established leader (75 for 10 min + 90 for 3 min)", "BTC", 60, 2, "tw_d", 0, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), held=180, held75=600, left_min=360, left_max=2700, early=True, cap=2),
+    Rule("L1E", "ETH 1h established leader (75 for 10 min + 90 for 3 min)", "ETH", 60, 2, "tw_d", 0, 85, 98, fmin=96.99, fall=("tw_o", "bn_d", "bn_o"), held=180, held75=600, left_min=360, left_max=2700, early=True, cap=2),
+    Rule("L4B", "BTC 4h established leader (75 for 10 min + 90 for 3 min)", "BTC", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), held=180, held75=600, left_min=1440, left_max=5760, early=True, cap=2),
+    Rule("L4E", "ETH 4h established leader (75 for 10 min + 90 for 3 min)", "ETH", 240, 2, "tw_d", 0, 85, 98, fmin=94.99, fall=("tw_o", "bn_d", "bn_o"), held=180, held75=600, left_min=1440, left_max=5760, early=True, cap=2),
     # Nov 30 (paper): the ORIGINAL strict S1 next to the looser A1 / A4 rules, to compare. All four fairs must put the leader
     # at 3x the expected move on 1h (fair > 99.86) and 2.5x on 4h (fair > 99.37). On Aug-Oct history the strict levels had no
     # losses (1h at 3.5x: 141 trades, 4h at 2.5x: 225 trades, 7 coins) while the looser A1 level lost 11 of 386. Rare: ~1 a day.
@@ -171,13 +166,13 @@ RULE = {r.code: r for r in RULES}
 # Dec 1: the far-ahead rules are one idea seen from several angles, and several of them often fire in the same market.
 # On Dec 1 four of them bought one ETH 5m market that lost (-$400 on paper at $100 instead of -$100). LIVE: only the first
 # rule of this group to fire in a market may buy it. Paper is unchanged - every rule still logs its own paper trade.
-FAR_GROUP = {"K1B", "K1E", "K4B", "K4E", "A15S", "A15X", "A1B", "A1E", "A4B", "A4E", "A4S", "A4X", "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED", "T15S", "T15X", "T1B", "T1E", "T4B", "T4E"}
+FAR_GROUP = {"L1B", "L1E", "L4B", "L4E", "K1B", "K1E", "K4B", "K4E", "A15S", "A15X", "A1B", "A1E", "A4B", "A4E", "A4S", "A4X", "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED", "T15S", "T15X", "T1B", "T1E", "T4B", "T4E"}
 for _r in RULES:
     _r.grp = "far" if _r.code in FAR_GROUP else None
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
 PLAN.update({a: [5, 15, 240] for a in ALTS})     # recorded; Dec 1: plus a few paper rules (see the SOL / XRP rules)
 AD_KEYS = sorted({(r.asset, r.tf, r.trig) for r in RULES if r.fair == "ad"})          # what the adaptive scorer has to follow
-LOOK_KEYS = {(r.asset, r.tf) for r in RULES if r.dip or r.flat or r.persist or r.cheap_age or r.held}  # markets whose earlier looks we keep
+LOOK_KEYS = {(r.asset, r.tf) for r in RULES if r.dip or r.flat or r.persist or r.cheap_age or r.held or r.held75}  # markets whose earlier looks we keep
 CHEAP_PX = 35.0                               # cheap_age: "was it above this price recently?"
 
 # ── shared state ─────────────────────────────────────────────────────────────────
@@ -1518,6 +1513,17 @@ def eval_market(a, tf, o, m, up, t0, feed, bps, fu, m10, m2, rules, delay):
                         break
                     since = x[0]
                 if t0 - since < r.held:
+                    continue
+            if r.held75:                               # Dec 8: and a favourite (>= 75) for a while - not a leader that only just formed
+                with lock:
+                    q = [x for x in LOOKS.get((a, tf, o), ()) if x[0] < t0]
+                since = t0
+                for x in reversed(q):
+                    fs = [(x[4] or {}).get(k2) for k2 in ("tw_d", "tw_o", "bn_d", "bn_o")]
+                    if any(v is None for v in fs) or (min(fs) if rup else 100 - max(fs)) < 75:
+                        break
+                    since = x[0]
+                if t0 - since < r.held75:
                     continue
             if r.conf == "filter" and not (m10 is not None and m10 >= 2):
                 continue
