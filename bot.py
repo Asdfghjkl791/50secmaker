@@ -460,11 +460,17 @@ def tg(msg, pre=False):
 
 
 def tg_doc(name, data, caption=""):
+    """send a file; True if Telegram accepted it (Dec 8: callers can now tell - files over Telegram's 50 MB limit used to vanish silently)"""
     try:
-        requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendDocument", data={"chat_id": TG_CHAT, "caption": caption[:1000]},
-                      files={"document": (name, data)}, timeout=120)
+        r = requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendDocument", data={"chat_id": TG_CHAT, "caption": caption[:1000]},
+                          files={"document": (name, data)}, timeout=180)
+        ok = r.status_code == 200 and r.json().get("ok")
+        if not ok:
+            log.warning(f"tg doc {name}: {r.status_code} {r.text[:200]}")
+        return bool(ok)
     except Exception as e:
         log.warning(f"tg doc: {e}")
+        return False
 
 
 # ── Polymarket trading (same calls as the 50secmaker live bot) ──────────────────
@@ -1704,26 +1710,53 @@ def ad_text():
     return "\n".join(out)
 
 
+REC_PART_MB = 35      # Telegram bots can send files up to 50 MB; keep each part well under it
+
+
 def rec_export(all_=False):
+    """Dec 8: sent in parts of at most ~35 MB. The 'already sent' mark only moves past rows Telegram actually accepted,
+    so a failed or too-big upload no longer skips data (before, a 4-day export was too big, failed silently, and was marked sent).
+    /recexport from N  re-sends everything after recorder row N."""
     import zlib
-    last_id = 0 if all_ else int(kv_get("rec_last_id", "0") or 0)
+    last_id = 0 if all_ is True else int(kv_get("rec_last_id", "0") or 0) if all_ is False else int(all_)
     rows = dbq("SELECT * FROM rec WHERE id > ? ORDER BY id", (last_id,))
     if not rows:
         tg("no new recorder rows")
-        return
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(["id", "t0", "asset", "trig", "tf", "o", "up", "data"])
-    for r in rows:
-        w.writerow([r["id"], r["t0"], r["asset"], r["trig"], r["tf"], r["o"], r["up"], zlib.decompress(r["data"]).decode()])
-    tg_doc("combo_rec.csv.gz", gzip.compress(buf.getvalue().encode()), f"{len(rows)} recorder rows")
+    part, sent_to, n_sent, i = 1, last_id, 0, 0
+    while i < len(rows):
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["id", "t0", "asset", "trig", "tf", "o", "up", "data"])
+        j = i
+        while j < len(rows) and buf.tell() < REC_PART_MB * 1e6 * 6:      # csv text compresses about 6 to 1
+            r = rows[j]
+            w.writerow([r["id"], r["t0"], r["asset"], r["trig"], r["tf"], r["o"], r["up"], zlib.decompress(r["data"]).decode()])
+            j += 1
+        gz = gzip.compress(buf.getvalue().encode())
+        if len(gz) > 48e6 and j - i > 1000:                                # compressed worse than expected: halve and retry
+            rows_left = j - i
+            j = i + rows_left // 2
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(["id", "t0", "asset", "trig", "tf", "o", "up", "data"])
+            for r in rows[i:j]:
+                w.writerow([r["id"], r["t0"], r["asset"], r["trig"], r["tf"], r["o"], r["up"], zlib.decompress(r["data"]).decode()])
+            gz = gzip.compress(buf.getvalue().encode())
+        name = "combo_rec.csv.gz" if (i == 0 and j >= len(rows)) else f"combo_rec_part{part}.csv.gz"
+        if not tg_doc(name, gz, f"{j - i} recorder rows (ids {rows[i]['id']}-{rows[j - 1]['id']}, {len(gz) / 1e6:.1f} MB)"):
+            tg(f"recorder export stopped: part {part} ({len(gz) / 1e6:.1f} MB) was not accepted by Telegram. Nothing after row {sent_to} is marked "
+               f"as sent - /recexport again resumes from there.")
+            break
+        sent_to, n_sent, part, i = rows[j - 1]["id"], n_sent + (j - i), part + 1, j
+        kv_set("rec_last_id", sent_to)
     oc = dbq("SELECT * FROM outcomes")
     b2 = io.StringIO()
     w2 = csv.writer(b2)
     w2.writerow(["asset", "tf", "o", "outcome"])
     w2.writerows([[x["asset"], x["tf"], x["o"], x["outcome"]] for x in oc])
     tg_doc("combo_outcomes.csv.gz", gzip.compress(b2.getvalue().encode()), f"{len(oc)} market results")
-    kv_set("rec_last_id", rows[-1]["id"])
+    if rows:
+        tg(f"recorder export: {n_sent} of {len(rows)} rows sent in {part - 1} file(s)")
 
 
 def old_early2_export():
@@ -2651,7 +2684,10 @@ def handle(text):
         tg("daily export started, it takes a few minutes…")
         threading.Thread(target=daily_export, args=((args[0] if args and args[0].isdigit() else 45),), daemon=True).start()
     elif cmd == "/recexport":
-        rec_export(bool(args and args[0].lower() == "all"))
+        if args and args[0].lower() == "from" and len(args) > 1 and args[1].isdigit():
+            rec_export(int(args[1]))
+        else:
+            rec_export(True if (args and args[0].lower() == "all") else False)
     elif cmd == "/export":
         export()
 
