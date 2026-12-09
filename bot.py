@@ -74,7 +74,7 @@ class Rule:
                  conf=None, trol=False, lc=False, cap=10, live=False, bc=None, early=False, fair2=None, gap2=None, follow=None,
                  lc_min=None, opp_max=None, same_min=None, same_max=None, first_age=None, bps_min=None,
                  fade=False, fmin=None, fmax=None, fmin2=None, fall=None, fall_gap=False, held=None, dip=None, flat=None, persist=None, xask_min=None, cheap_age=None,
-                 vol=None, heat=None, either=False, held75=None):
+                 vol=None, heat=None, either=False, held75=None, spd=None):
         # Nov 19 additions (all optional, None/False = not used, so the older rules behave exactly as before):
         #   fair=None      no fair-price test at all · fair="ad" = whichever TWAP fair (Deribit vol / our vol) scored better lately
         #   lc_min         other exchanges must move >= this many bp our way in the 0.5s after the jump (no R check)
@@ -92,6 +92,8 @@ class Rule:
         #                  "violent", "extreme"); heat = allowed states of last 15 min vs last 2 h ("calming", "steady", "heating")
         #   either         buy whichever side's ask is inside lo..hi (the jump's side first), not only the jump's side
         #   held75         (Dec 8) all four fairs must also have had our side at >= 75 for at least N seconds (an established leader)
+        #   spd            (Dec 9) speed limit (seconds, bp): no buy while the coin's price has moved more than bp toward our side
+        #                  in the last N seconds - do not buy the top of a spike
         self.__dict__.update(locals())
         del self.__dict__["self"]
 
@@ -161,12 +163,26 @@ RULES = [
     Rule("H15ED", "ETH 15m steady leader after a dip, all four", "ETH", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=120, left_max=600, early=True, cap=2),
     Rule("H5E", "ETH 5m steady leader, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=60, left_max=210, early=True, cap=2),
     Rule("H5ED", "ETH 5m steady leader after a dip, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, left_min=60, left_max=210, early=True, cap=2),
+    # Dec 9 (paper): the H rules lost three markets in half an hour (BTC 5m 14:35, BTC + ETH 15m 15:00 - five real trades, -$25).
+    # In all three the coin had moved 79-94bp toward our side in the two minutes before the buy (faster than 94-96% of the 381
+    # winning buys since Nov 13) in an extreme-volatility hour: the bot bought the top of a spike. Same rules plus a speed
+    # limit: no buy while the price has moved more than 60bp our way in the last 120 s. Recorder Nov 13 - Dec 9, $100:
+    # 357 markets 0 lost +$494 (H as is: 384, 3 lost, +$239); no losses for any limit from 40 to 70bp. Chosen after the loss,
+    # and it would NOT have avoided the 1h losses of Dec 4 / Dec 7 - fair test counts from the Dec 9 upload.
+    Rule("J15B", "BTC 15m steady leader, no spike, all four", "BTC", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, spd=(120, 60), left_min=120, left_max=600, early=True, cap=2),
+    Rule("J15BD", "BTC 15m steady leader, no spike after a dip, all four", "BTC", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, spd=(120, 60), left_min=120, left_max=600, early=True, cap=2),
+    Rule("J5B", "BTC 5m steady leader, no spike, all four", "BTC", 5, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, spd=(120, 60), left_min=60, left_max=210, early=True, cap=2),
+    Rule("J5BD", "BTC 5m steady leader, no spike after a dip, all four", "BTC", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, spd=(120, 60), left_min=60, left_max=210, early=True, cap=2),
+    Rule("J15E", "ETH 15m steady leader, no spike, all four", "ETH", 15, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, spd=(120, 60), left_min=120, left_max=600, early=True, cap=2),
+    Rule("J15ED", "ETH 15m steady leader, no spike after a dip, all four", "ETH", 15, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, spd=(120, 60), left_min=120, left_max=600, early=True, cap=2),
+    Rule("J5E", "ETH 5m steady leader, no spike, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, spd=(120, 60), left_min=60, left_max=210, early=True, cap=2),
+    Rule("J5ED", "ETH 5m steady leader, no spike after a dip, all four", "ETH", 5, 2, "tw_d", 0, 85, 98, fade=True, fmin=97.99, fall=("tw_o", "bn_d", "bn_o"), held=60, spd=(120, 60), left_min=60, left_max=210, early=True, cap=2),
 ]
 RULE = {r.code: r for r in RULES}
 # Dec 1: the far-ahead rules are one idea seen from several angles, and several of them often fire in the same market.
 # On Dec 1 four of them bought one ETH 5m market that lost (-$400 on paper at $100 instead of -$100). LIVE: only the first
 # rule of this group to fire in a market may buy it. Paper is unchanged - every rule still logs its own paper trade.
-FAR_GROUP = {"L1B", "L1E", "L4B", "L4E", "K1B", "K1E", "K4B", "K4E", "A15S", "A15X", "A1B", "A1E", "A4B", "A4E", "A4S", "A4X", "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED", "T15S", "T15X", "T1B", "T1E", "T4B", "T4E"}
+FAR_GROUP = {"J15B", "J15BD", "J15E", "J15ED", "J5B", "J5BD", "J5E", "J5ED", "L1B", "L1E", "L4B", "L4E", "K1B", "K1E", "K4B", "K4E", "A15S", "A15X", "A1B", "A1E", "A4B", "A4E", "A4S", "A4X", "H15B", "H15BD", "H15E", "H15ED", "H5B", "H5BD", "H5E", "H5ED", "T15S", "T15X", "T1B", "T1E", "T4B", "T4E"}
 for _r in RULES:
     _r.grp = "far" if _r.code in FAR_GROUP else None
 PLAN = {a: sorted({r.tf for r in RULES if r.asset == a}) for a in CORE}
@@ -537,6 +553,22 @@ def v3_allowance():
         return float(al[EXCHANGE_V3.lower()]) / 1e6
     except Exception:
         return None
+
+
+def move_bp(a, sec, now=None):
+    """the coin's price move over the last `sec` seconds, in bp (+ = up), from the 1-second Binance prices; None if no price that far back"""
+    now = now or time.time()
+    pts = list(px1s[a])
+    if not pts or now - pts[-1][0] > 5:
+        return None
+    old = None
+    for tt, p in reversed(pts):
+        if tt <= now - sec:
+            old = (tt, p)
+            break
+    if old is None or (now - sec) - old[0] > 10 or old[1] <= 0:
+        return None
+    return (pts[-1][1] / old[1] - 1) * 1e4
 
 
 VOL_CUTS = (1.44, 2.70, 5.39)      # bp: BTC's 5-second moves over the last hour. Quartile / 75% / 95% of Nov 13 - Dec 4
@@ -1513,6 +1545,10 @@ def eval_market(a, tf, o, m, up, t0, feed, bps, fu, m10, m2, rules, delay):
                         break
                     since = x[0]
                 if t0 - since < r.held:
+                    continue
+            if r.spd:                                  # Dec 9: speed limit - not the top of a spike
+                mvb = move_bp(a, r.spd[0], t0)
+                if mvb is None or (mvb if rup else -mvb) > r.spd[1]:
                     continue
             if r.held75:                               # Dec 8: and a favourite (>= 75) for a while - not a leader that only just formed
                 with lock:
